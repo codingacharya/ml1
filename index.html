@@ -2129,7 +2129,199 @@ print("3. + hyperparameter tuning:", round(tuned.best_score_, 3), tuned.best_par
 print("4. Random forest ensemble :", cross_val_score(RandomForestClassifier(random_state=0), X, y, cv=5).mean().round(3))`,
     d:{t:"flow",s:["Measure baseline","Improve data","Improve features","Tune / change model","Re-evaluate with CV"]},
     a:["Raising accuracy before deployment","Kaggle-style model improvement","Reducing errors that cost money"],
-    alt:["<b>Stacking</b>: combine different models","<b>Optuna</b>: smarter hyperparameter search","<b>Data-centric AI</b>: improve labels first"] }
+    alt:["<b>Stacking</b>: combine different models","<b>Optuna</b>: smarter hyperparameter search","<b>Data-centric AI</b>: improve labels first"] },
+  { unit:"NEW", title:"Feature Transformation & Construction",
+    theory:["<b>Transformation</b>: change the form of existing features: scaling (min-max, standard), log or power transforms for skew, binning, encoding categories.",
+            "<b>Construction</b>: create new features from old ones: ratios (income/age), differences, date parts (month, weekday), interaction terms (x1&times;x2), polynomial terms.",
+            "Good features often help more than a better algorithm; domain knowledge guides what to construct.",
+            "Fit all transformers on training data only (use a Pipeline) to avoid leakage."],
+    libs:["pandas","scikit-learn","numpy"],
+    params:[["np.log1p","Reduces right skew"],["KBinsDiscretizer","Turns numbers into bins"],["PolynomialFeatures","Adds powers and interactions"]],
+    code:`import numpy as np, pandas as pd
+from sklearn.preprocessing import PolynomialFeatures, KBinsDiscretizer, OneHotEncoder
+
+df = pd.DataFrame({"income":[20000, 35000, 40000, 250000], "age":[22, 30, 45, 52],
+                   "joined":pd.to_datetime(["2023-01-15","2023-06-30","2024-02-01","2024-12-25"]),
+                   "city":["Pune","Delhi","Pune","Goa"]})
+df["log_income"] = np.log1p(df["income"])                    # transformation (skew)
+df["income_per_year_of_age"] = df["income"] / df["age"]      # construction (ratio)
+df["join_month"], df["join_weekday"] = df["joined"].dt.month, df["joined"].dt.weekday   # date parts
+df["age_bin"] = KBinsDiscretizer(3, encode="ordinal", strategy="quantile").fit_transform(df[["age"]]).ravel()
+print(df.drop(columns="joined"))
+print(PolynomialFeatures(2, include_bias=False).fit_transform(df[["age"]].head(2)))   # age, age^2
+print(OneHotEncoder().fit_transform(df[["city"]]).toarray())`,
+    d:{t:"flow",s:["Raw features","Transform (scale, log, bin)","Construct (ratio, date parts, interactions)","Encode categories","Model-ready features"]},
+    a:["Credit scoring ratios","Demand forecasting with calendar features","Text and image feature creation"],
+    alt:["<b>Featuretools</b>: automatic feature construction","<b>PowerTransformer</b>: Box-Cox / Yeo-Johnson","<b>Target encoding</b>: for high-cardinality categories"] },
+
+  { unit:"NEW", title:"Feature Extraction: SVD",
+    theory:["<b>Singular Value Decomposition</b> factors any matrix: <code>A = U &Sigma; V<sup>T</sup></code>; &Sigma; holds singular values in decreasing order.",
+            "Keeping only the top k singular values gives the best rank-k approximation, used for compression and noise removal.",
+            "Relation to PCA: PCA on centred data is SVD; singular values squared (divided by n&minus;1) are the PCA eigenvalues.",
+            "<b>TruncatedSVD</b> works on sparse matrices (text TF-IDF), known as latent semantic analysis (LSA)."],
+    libs:["numpy","scikit-learn"],
+    params:[["n_components","Number of singular values kept"],["full_matrices","False gives the compact SVD"],["explained_variance_ratio_","Share of variance per component"]],
+    code:`import numpy as np
+from sklearn.decomposition import TruncatedSVD
+from sklearn.datasets import load_digits
+
+A = np.array([[4.0, 0.0], [3.0, -5.0]])
+U, S, Vt = np.linalg.svd(A)
+print("Singular values:", S.round(3))                    # sqrt(40), sqrt(10)
+print("Rebuilt A      :", (U @ np.diag(S) @ Vt).round(3))
+print("Rank-1 energy  :", round(S[0]**2 / (S**2).sum(), 3))
+
+X = load_digits().data                                   # 64 features -> 10
+svd = TruncatedSVD(n_components=10, random_state=0).fit(X)
+print("Variance kept by 10 components:", svd.explained_variance_ratio_.sum().round(3))
+print("Reduced shape:", svd.transform(X).shape)`,
+    d:{t:"flow",s:["Matrix A","SVD: U, Sigma, V transpose","Keep top-k singular values","Low-rank approximation","Compressed features"]},
+    a:["Latent semantic analysis for documents","Image compression","Recommender systems (matrix factorization)"],
+    alt:["<b>PCA</b>: SVD of centred data","<b>NMF</b>: non-negative factors","<b>Randomized SVD</b>: fast for huge matrices"] },
+
+  { unit:"NEW", title:"Feature Subset Selection: Relevancy & Redundancy",
+    theory:["<b>Relevant</b> features carry information about the target; <b>irrelevant</b> ones add noise; <b>redundant</b> ones repeat information in other features.",
+            "Relevancy measures: correlation with target, ANOVA F-score, chi-square, <b>mutual information</b>, information gain.",
+            "Redundancy measures: correlation between features (drop one of a pair with |r| &gt; 0.9), variance inflation factor.",
+            "<b>mRMR</b> (minimum redundancy, maximum relevance) picks features with high relevance and low mutual redundancy."],
+    libs:["scikit-learn","pandas"],
+    params:[["mutual_info_classif","Relevance score for classification"],["corr().abs()","Feature-feature redundancy"],["threshold","Cutoff for dropping a redundant feature"]],
+    code:`import numpy as np, pandas as pd
+from sklearn.datasets import load_breast_cancer
+from sklearn.feature_selection import mutual_info_classif
+
+data = load_breast_cancer(as_frame=True); X, y = data.data, data.target
+rel = pd.Series(mutual_info_classif(X, y, random_state=0), index=X.columns).sort_values(ascending=False)
+print("Most relevant:\\n", rel.head(5).round(3))
+
+corr = X.corr().abs(); upper = corr.where(np.triu(np.ones(corr.shape), k=1).astype(bool))
+redundant = [c for c in upper.columns if (upper[c] > 0.9).any()]
+print("Redundant (|r| > 0.9):", len(redundant), "features, e.g.", redundant[:4])
+print("Kept after removing redundancy:", X.shape[1] - len(redundant))`,
+    d:{t:"branch",r:"Feature subset",s:["Relevant|related to the target","Irrelevant|only noise","Redundant|repeats another feature","mRMR|high relevance, low redundancy"]},
+    a:["Gene and sensor data with thousands of features","Reducing model cost and overfitting","Clearer, explainable models"],
+    alt:["<b>Boruta</b>: all-relevant selection","<b>VIF</b>: detect multicollinearity","<b>SHAP</b>: model-based relevance"] },
+
+  { unit:"NEW", title:"Feature Selection Process & Approaches",
+    theory:["<b>Process</b>: generate a candidate subset &rarr; evaluate it &rarr; check the stopping rule &rarr; validate on held-out data.",
+            "<b>Filter</b>: rank features by a statistic before modelling (fast, model-independent).",
+            "<b>Wrapper</b>: search subsets by training a model (forward selection, backward elimination, RFE); accurate but costly.",
+            "<b>Embedded</b>: selection happens during training (Lasso, tree importance, elastic net)."],
+    libs:["scikit-learn"],
+    params:[["k","Features kept by SelectKBest"],["n_features_to_select","Target size for RFE / SFS"],["direction","'forward' or 'backward' in SequentialFeatureSelector"]],
+    code:`from sklearn.datasets import load_breast_cancer
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression, LassoCV
+from sklearn.feature_selection import SelectKBest, f_classif, RFE, SequentialFeatureSelector
+
+X, y = load_breast_cancer(return_X_y=True); X = StandardScaler().fit_transform(X)
+lr = LogisticRegression(max_iter=2000)
+
+filt = SelectKBest(f_classif, k=8).fit(X, y)                                     # filter
+wrap = RFE(lr, n_features_to_select=8).fit(X, y)                                  # wrapper (RFE)
+fwd = SequentialFeatureSelector(lr, n_features_to_select=8, direction="forward", cv=3).fit(X, y)
+emb = LassoCV(cv=5, max_iter=50000).fit(X, y)                                                     # embedded
+print("Filter  :", filt.get_support().nonzero()[0])
+print("RFE     :", wrap.support_.nonzero()[0])
+print("Forward :", fwd.get_support().nonzero()[0])
+print("Lasso   : kept", int((emb.coef_ != 0).sum()), "features")`,
+    d:{t:"branch",r:"Selection approaches",s:["Filter|statistics, fast","Wrapper|search with a model","Embedded|inside training","Hybrid|filter then wrapper"]},
+    a:["Reducing hundreds of features to a handful","Cheaper deployment","Improving interpretability"],
+    alt:["<b>Stability selection</b>: repeat on resamples","<b>Genetic algorithm search</b>: global subset search","<b>L1-regularized models</b>: built-in selection"] },
+
+  { unit:"NEW", title:"Joint, Conditional Probability & Bayes' Rule",
+    theory:["<b>Joint</b> probability P(A, B): both happen. <b>Conditional</b> P(A | B) = P(A, B) / P(B): A given B happened.",
+            "<b>Independence</b>: P(A, B) = P(A) P(B), equivalently P(A | B) = P(A).",
+            "<b>Total probability</b>: P(B) = &Sigma; P(B | A<sub>i</sub>) P(A<sub>i</sub>). <b>Bayes' rule</b>: P(A | B) = P(B | A) P(A) / P(B).",
+            "Bayes' rule updates a <b>prior</b> belief with evidence to give a <b>posterior</b>; it is the base of Naive Bayes and Bayesian networks."],
+    libs:["numpy"],
+    params:[["prior","P(A) before evidence"],["likelihood","P(B | A)"],["posterior","P(A | B) after evidence"]],
+    code:`import numpy as np
+
+# Two machines make parts: A makes 60% (3% defective), B makes 40% (5% defective)
+p_A, p_B = 0.6, 0.4
+p_def_A, p_def_B = 0.03, 0.05
+
+p_def = p_def_A * p_A + p_def_B * p_B                  # total probability
+p_A_given_def = p_def_A * p_A / p_def                  # Bayes' rule
+print("P(defective)        =", round(p_def, 4))
+print("P(A | defective)    =", round(p_A_given_def, 4))
+
+rng = np.random.default_rng(0)                         # check by simulation
+machine = rng.random(200000) < p_A
+defect = rng.random(200000) < np.where(machine, p_def_A, p_def_B)
+print("Simulated P(A | def) =", round(machine[defect].mean(), 4))`,
+    d:{t:"flow",s:["Prior P(A)","Evidence B observed","Likelihood P(B given A)","Bayes' rule","Posterior P(A given B)"]},
+    a:["Medical test interpretation","Spam filtering","Fault diagnosis in factories"],
+    alt:["<b>Probability trees</b>: visual calculation","<b>PyMC / Stan</b>: Bayesian modelling","<b>Naive Bayes</b>: the classifier built on this rule"] },
+
+  { unit:"NEW", title:"Discrete & Continuous Distributions",
+    theory:["<b>Discrete</b>: Bernoulli (one yes/no trial), Binomial (successes in n trials), Poisson (events per interval), Geometric.",
+            "<b>Continuous</b>: Uniform, Normal (bell curve, mean &mu; and std &sigma;), Exponential (waiting times).",
+            "Discrete variables use a <b>PMF</b> (probabilities sum to 1); continuous ones use a <b>PDF</b> (area under the curve is 1) and a <b>CDF</b> for P(X &le; x).",
+            "Mean and variance: Binomial np and np(1&minus;p); Poisson both &lambda;; Normal &mu; and &sigma;&sup2;."],
+    libs:["scipy","numpy"],
+    params:[["pmf / pdf","Probability mass or density"],["cdf","P(X &le; x)"],["loc, scale","Mean and std of a normal"]],
+    code:`from scipy import stats
+
+print("Binomial  P(X=3 | n=5, p=0.5) =", round(stats.binom.pmf(3, n=5, p=0.5), 4))
+print("Poisson   P(X=2 | lambda=3)   =", round(stats.poisson.pmf(2, mu=3), 4))
+print("Normal    P(X<60 | mu=50, s=10)=", round(stats.norm.cdf(60, loc=50, scale=10), 4))
+print("Normal    P(40<X<60)           =", round(stats.norm.cdf(60, 50, 10) - stats.norm.cdf(40, 50, 10), 4))
+print("Exponential P(wait>2 | mean 1) =", round(stats.expon.sf(2, scale=1), 4))
+print("Uniform   mean, var            =", stats.uniform.stats(loc=0, scale=10, moments="mv"))`,
+    d:{t:"scatter",m:"bell",cap:"Normal distribution: about 68% of values lie within one standard deviation"},
+    a:["Modelling defects (binomial) and arrivals (Poisson)","Setting thresholds with the normal curve","Assumptions behind Naive Bayes and regression"],
+    alt:["<b>Student-t</b>: small samples","<b>Beta / Gamma</b>: probabilities and rates","<b>KDE</b>: estimate a distribution from data"] },
+
+  { unit:"NEW", title:"Multiple Random Variables & Central Limit Theorem",
+    theory:["For two variables X and Y: <b>joint</b> distribution, <b>marginal</b> (sum or integrate out the other), <b>conditional</b>, <b>covariance</b> and <b>correlation</b>.",
+            "Independent variables have zero covariance (the reverse is not always true).",
+            "<b>Central Limit Theorem</b>: the mean of n independent samples (finite variance) is approximately Normal with mean &mu; and standard error &sigma;/&radic;n, whatever the original distribution.",
+            "CLT justifies confidence intervals, hypothesis tests and many Gaussian assumptions in ML."],
+    libs:["numpy","scipy"],
+    params:[["size","Samples per mean"],["np.cov","Covariance matrix"],["scale / sqrt(n)","Standard error"]],
+    code:`import numpy as np
+
+rng = np.random.default_rng(0)
+data = rng.exponential(scale=2.0, size=100000)          # clearly NOT normal (skewed)
+print("Population mean, std:", data.mean().round(3), data.std().round(3))
+
+for n in [1, 5, 30, 200]:
+    means = rng.choice(data, size=(5000, n)).mean(axis=1)
+    print(f"n={n:3d}: mean of means={means.mean():.3f}  std={means.std():.3f}  (theory sigma/sqrt(n)={data.std()/np.sqrt(n):.3f})")
+
+x = rng.normal(0, 1, 5000); y = 0.8 * x + rng.normal(0, 0.6, 5000)   # two related variables
+print("Covariance matrix:\\n", np.cov(x, y).round(3), "\\nCorrelation:", np.corrcoef(x, y)[0, 1].round(3))`,
+    d:{t:"flow",s:["Any distribution","Draw n samples","Compute the mean","Repeat many times","Means look Normal"]},
+    a:["Polling and A/B test confidence intervals","Quality control charts","Why averaging reduces noise (ensembles)"],
+    alt:["<b>Bootstrap</b>: CLT-free intervals","<b>Law of large numbers</b>: the related result","<b>Hypothesis tests</b>: z-test, t-test"] },
+
+  { unit:"NEW", title:"Bayes Classifier & Multiclass Classification",
+    theory:["The <b>Bayes classifier</b> assigns x to the class with the largest posterior: <code>&ycirc; = argmax<sub>k</sub> P(C<sub>k</sub> | x)</code>. It is optimal (lowest possible error) if the true probabilities are known.",
+            "In practice we estimate P(x | C<sub>k</sub>) and P(C<sub>k</sub>) from data, as Naive Bayes does.",
+            "<b>Multiclass</b> strategies: <b>one-vs-rest</b> (K binary models), <b>one-vs-one</b> (K(K&minus;1)/2 models), or a native <b>softmax</b> model.",
+            "Evaluate with a K&times;K confusion matrix and macro/weighted F1."],
+    libs:["scikit-learn"],
+    params:[["OneVsRestClassifier","K binary classifiers"],["OneVsOneClassifier","Pairwise classifiers"],["average='macro'","Equal weight per class in F1"]],
+    code:`from sklearn.datasets import load_wine
+from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import GaussianNB
+from sklearn.multiclass import OneVsRestClassifier, OneVsOneClassifier
+from sklearn.svm import LinearSVC
+from sklearn.metrics import confusion_matrix, f1_score
+
+X, y = load_wine(return_X_y=True)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, stratify=y, random_state=0)
+
+bayes = GaussianNB().fit(X_tr, y_tr)                         # approximates the Bayes classifier
+print("Posterior of one sample:", bayes.predict_proba(X_te[:1]).round(3))
+print("Confusion matrix:\\n", confusion_matrix(y_te, bayes.predict(X_te)))
+for name, m in [("OvR", OneVsRestClassifier(LinearSVC(max_iter=20000))), ("OvO", OneVsOneClassifier(LinearSVC(max_iter=20000)))]:
+    print(name, "macro-F1:", round(f1_score(y_te, m.fit(X_tr, y_tr).predict(X_te), average="macro"), 3))`,
+    d:{t:"flow",s:["Features x","Estimate P(C given x) for each class","Pick the largest posterior","Predicted class","Check K by K confusion matrix"]},
+    a:["Handwritten digit (10-class) recognition","Document topic classification","Species identification"],
+    alt:["<b>Softmax regression</b>: native multiclass","<b>Error-correcting output codes</b>: robust decomposition","<b>Hierarchical classification</b>: tree of classes"] }
   ];
 
   // ======= NEW SYLLABUS STRUCTURE =======
@@ -2861,6 +3053,49 @@ print("4. Random forest ensemble :", cross_val_score(RandomForestClassifier(rand
     "Evaluating Regression Models": [["Which metric is in the same units as the target?", "MAE (and RMSE)", "R squared", "Adjusted R squared", "Silhouette", "Errors keep the target's units."], ["Adjusted R squared is useful because:", "It penalizes adding useless features", "It is always larger than R squared", "It ignores sample size", "It is only for classification", "Plain R squared never decreases when a feature is added."]],
     "Evaluating Clustering Models": [["A silhouette score close to 1 means:", "Points are well matched to their own cluster", "Clusters overlap heavily", "There is one cluster only", "The model overfit", "b is much bigger than a."], ["Adjusted Rand Index compares clusters with:", "True labels", "The mean", "The learning rate", "The test set accuracy", "It is an external measure of agreement."]],
     "Improving Model Performance": [["Which usually helps more than a fancy algorithm?", "Better data and features", "Renaming columns", "Removing the test set", "Using fewer rows", "Data quality and features often dominate."], ["When tuning hyperparameters you should evaluate with:", "Cross-validation on training data", "The test set repeatedly", "Training accuracy", "No metric", "Keep the test set for one final check."]]
+  });
+
+
+  /* ---------- Unit II extras: formulas, derivations, algorithms, quizzes, demos ---------- */
+  $.extend(MATHX, {"Feature Transformation & Construction": {"f": [{"n": "Min-max scaling", "t": "x'=\\frac{x-x_{min}}{x_{max}-x_{min}}", "w": ""}, {"n": "Standardization", "t": "z=\\frac{x-\\mu}{s}", "w": ""}, {"n": "Log transform (skewed data)", "t": "x'=\\ln(1+x)", "w": "Compresses large values"}, {"n": "Constructed ratio", "t": "x_{new}=\\frac{x_1}{x_2}", "w": ""}], "q": "Incomes $20{,}000,\\;35{,}000,\\;40{,}000,\\;250{,}000$. Transform the value $40{,}000$, and construct income per year of age for a person aged 40.", "s": ["Min-max: $(40000-20000)/(250000-20000)=0.087$.", "$\\mu=8625$, $s=109497$, so $z=-0.422$.", "Log: $\\ln(1+40000)=10.6$, while $\\ln(1+250000)=12.43$ (range shrinks from 6.25$\\times$ to 1.26$\\times$).", "Constructed feature: $40000/40=1000$ income per year of age."], "r": "Min-max puts 40,000 at 0.087; the log transform tames the 250,000 outlier; the ratio feature adds information no single column has."}, "Feature Extraction: SVD": {"f": [{"n": "Decomposition", "t": "A=U\\Sigma V^{T}", "w": "U, V orthogonal; Σ diagonal with σ1 ≥ σ2 ≥ …"}, {"n": "Rank-k approximation", "t": "A_k=\\sum_{i=1}^{k}\\sigma_i\\,u_i v_i^{T}", "w": ""}, {"n": "Energy kept", "t": "\\frac{\\sum_{i\\le k}\\sigma_i^2}{\\sum_i\\sigma_i^2}", "w": ""}, {"n": "Link to PCA", "t": "\\lambda_i=\\frac{\\sigma_i^2}{n-1}", "w": "for centred data matrix with n rows"}], "q": "Find the singular values of $A=\\begin{pmatrix}4&0\\\\3&-5\\end{pmatrix}$ and the energy of a rank-1 approximation.", "s": ["$A^TA=\\begin{pmatrix}25&-15\\\\-15&25\\end{pmatrix}$, with eigenvalues $40$ and $10$.", "$\\sigma_1=\\sqrt{40}=6.325$, $\\sigma_2=\\sqrt{10}=3.162$.", "Rank-1 energy $=40/(40+10)=0.80$.", "Approximation error (Frobenius) $=\\sigma_2=3.162$."], "r": "One singular value keeps 80% of the energy, so storing $u_1,\\sigma_1,v_1$ approximates $A$ with only 20% of the information lost."}, "Feature Subset Selection: Relevancy & Redundancy": {"f": [{"n": "Pearson correlation", "t": "r=\\frac{\\sum(x_i-\\bar x)(y_i-\\bar y)}{\\sqrt{\\sum(x_i-\\bar x)^2\\sum(y_i-\\bar y)^2}}", "w": ""}, {"n": "Mutual information", "t": "I(X;Y)=\\sum_{x,y}p(x,y)\\ln\\frac{p(x,y)}{p(x)p(y)}", "w": "0 when X and Y are independent"}, {"n": "mRMR score", "t": "\\text{score}(f)=\\text{Rel}(f,y)-\\frac1{|S|}\\sum_{s\\in S}\\text{Red}(f,s)", "w": "S = features already selected"}], "q": "$x=(1,2,3,4,5)$ and target $y=(2,4,5,4,5)$. Then a candidate feature has relevance $0.6$ and redundancy $0.2,\\,0.4$ with two selected features.", "s": ["$\\bar x=3$, $\\bar y=4$; $\\sum(x-\\bar x)(y-\\bar y)=6$, $\\sum(x-\\bar x)^2=10$, $\\sum(y-\\bar y)^2=6$.", "$r=6/\\sqrt{10\\times6}=0.7746$.", "mRMR: average redundancy $=(0.2+0.4)/2=0.3$.", "Score $=0.6-0.3=0.3$."], "r": "Feature x is strongly relevant ($r\\approx0.77$). The candidate scores 0.3 under mRMR; a feature with equal relevance but lower redundancy would be chosen first."}, "Feature Selection Process & Approaches": {"f": [{"n": "Number of subsets", "t": "2^{n}-1", "w": "exhaustive search is impractical"}, {"n": "Subsets of size k", "t": "\\binom{n}{k}=\\frac{n!}{k!(n-k)!}", "w": ""}, {"n": "Forward selection cost", "t": "\\sum_{i=0}^{k-1}(n-i)\\ \\text{model fits}", "w": ""}, {"n": "Lasso (embedded)", "t": "\\min_\\beta\\ \\lVert y-X\\beta\\rVert^2+\\lambda\\sum|\\beta_j|", "w": "some β become exactly 0"}], "q": "There are $n=10$ features and we want the best $k=3$.", "s": ["All non-empty subsets: $2^{10}-1=1{,}023$.", "Exact size-3 subsets: $\\binom{10}{3}=120$ model fits.", "Forward selection: $10+9+8=27$ model fits.", "With $n=30$ all subsets would be $2^{30}-1=1{,}073{,}741{,}823$, impossible to search."], "r": "Forward selection needs 27 fits instead of 120 (or 1{,}023){,} at the price of not guaranteeing the global best subset."}, "Joint, Conditional Probability & Bayes' Rule": {"f": [{"n": "Conditional probability", "t": "P(A\\mid B)=\\frac{P(A,B)}{P(B)}", "w": ""}, {"n": "Total probability", "t": "P(B)=\\sum_i P(B\\mid A_i)P(A_i)", "w": ""}, {"n": "Bayes' rule", "t": "P(A\\mid B)=\\frac{P(B\\mid A)\\,P(A)}{P(B)}", "w": ""}, {"n": "Independence", "t": "P(A,B)=P(A)P(B)", "w": ""}], "q": "Machine A makes 60% of parts (3% defective); machine B makes 40% (5% defective). A part is found defective: which machine made it?", "s": ["Joint: $P(A,\\text{def})=0.6\\times0.03=0.018$; $P(B,\\text{def})=0.4\\times0.05=0.02$.", "Total: $P(\\text{def})=0.018+0.02=0.038$.", "Bayes: $P(A\\mid\\text{def})=0.018/0.038=0.4737$.", "Independence check: $P(A)P(\\text{def})=0.0228\\ne0.018$, so machine and defect are not independent."], "r": "A defective part came from machine A with probability 47.4% and from B with 52.6%: B is more likely even though it makes fewer parts, because its defect rate is higher."}, "Discrete & Continuous Distributions": {"f": [{"n": "Binomial PMF", "t": "P(X=k)=\\binom nk p^k(1-p)^{n-k},\\quad E=np,\\ \\mathrm{Var}=np(1-p)", "w": ""}, {"n": "Poisson PMF", "t": "P(X=k)=\\frac{\\lambda^k e^{-\\lambda}}{k!},\\quad E=\\mathrm{Var}=\\lambda", "w": ""}, {"n": "Normal PDF", "t": "f(x)=\\frac1{\\sigma\\sqrt{2\\pi}}e^{-\\frac{(x-\\mu)^2}{2\\sigma^2}}", "w": ""}, {"n": "Exponential survival", "t": "P(X>t)=e^{-t/\\theta}", "w": "θ = mean waiting time"}], "q": "Compute (a) $P(X=3)$ for $\\text{Binomial}(n=5,p=0.5)$, (b) $P(X=2)$ for $\\text{Poisson}(\\lambda=3)$, (c) $P(X<60)$ and $P(40<X<60)$ for $N(50,10^2)$, (d) $P(\\text{wait}>2)$ for mean 1.", "s": ["(a) $\\binom53(0.5)^5=10/32=0.3125$.", "(b) $3^2e^{-3}/2!=4.5\\times0.0498=0.224$.", "(c) $z=(60-50)/10=1$, so $P(X<60)=0.8413$; $P(40<X<60)=0.6827$ (the 68% rule).", "(d) $e^{-2}=0.1353$."], "r": "The binomial gives 31.25%, the Poisson 22.4%; about 68% of normal values fall within one standard deviation."}, "Multiple Random Variables & Central Limit Theorem": {"f": [{"n": "Covariance", "t": "\\mathrm{Cov}(X,Y)=E[(X-\\mu_X)(Y-\\mu_Y)]", "w": ""}, {"n": "Correlation", "t": "\\rho=\\frac{\\mathrm{Cov}(X,Y)}{\\sigma_X\\sigma_Y}", "w": ""}, {"n": "Variance of the sample mean", "t": "\\mathrm{Var}(\\bar X)=\\frac{\\sigma^2}{n},\\quad SE=\\frac{\\sigma}{\\sqrt n}", "w": ""}, {"n": "Central Limit Theorem", "t": "\\frac{\\bar X-\\mu}{\\sigma/\\sqrt n}\\ \\xrightarrow{d}\\ N(0,1)", "w": ""}], "q": "Daily sales have mean $\\mu=50$ and standard deviation $\\sigma=12$ (not normal). Take a sample of $n=36$ days.", "s": ["$SE=12/\\sqrt{36}=2$.", "$P(\\bar X>53)$: $z=(53-50)/2=1.5$, so $P=0.0668$.", "95% interval for the mean: $50\\pm1.96\\times2=[46.08,\\,53.92]$."], "r": "Even though single days are not normal, the 36-day average is approximately normal with spread 2; the chance that it exceeds 53 is only 6.7%."}, "Bayes Classifier & Multiclass Classification": {"f": [{"n": "Bayes classifier", "t": "\\hat y=\\arg\\max_k P(C_k\\mid x)=\\arg\\max_k P(x\\mid C_k)P(C_k)", "w": ""}, {"n": "One-vs-rest models", "t": "K", "w": "one binary classifier per class"}, {"n": "One-vs-one models", "t": "\\frac{K(K-1)}{2}", "w": ""}, {"n": "Softmax", "t": "P(C_k\\mid x)=\\frac{e^{z_k}}{\\sum_j e^{z_j}}", "w": ""}], "q": "Three classes with priors $0.5,\\,0.3,\\,0.2$ and likelihoods $P(x\\mid C_k)=0.1,\\,0.4,\\,0.2$. Classify $x$, and count the models needed for $K=10$.", "s": ["Scores: $0.5\\times0.1=0.05$, $0.3\\times0.4=0.12$, $0.2\\times0.2=0.04$ (sum $0.21$).", "Posteriors: $(0.238,\\,0.571,\\,0.19)$.", "Largest posterior: class 2, so $\\hat y=C_2$ (despite its smaller prior).", "$K=10$: one-vs-rest needs 10 models; one-vs-one needs $10\\times9/2=45$."], "r": "The likelihood outweighs the prior, so class 2 wins with posterior 0.571; one-vs-one needs more models than one-vs-rest but each is trained on less data."}});
+  $.extend(DERIV, {
+    "Joint, Conditional Probability & Bayes' Rule": [["Definition of conditional probability (both ways)", "P(A\\mid B)=\\frac{P(A,B)}{P(B)},\\qquad P(B\\mid A)=\\frac{P(A,B)}{P(A)}"], ["Rearrange the second to get the joint probability", "P(A,B)=P(B\\mid A)\\,P(A)"], ["Substitute into the first: Bayes' rule", "P(A\\mid B)=\\frac{P(B\\mid A)\\,P(A)}{P(B)}"], ["Expand the denominator with total probability", "P(B)=\\sum_i P(B\\mid A_i)P(A_i)"]],
+    "Multiple Random Variables & Central Limit Theorem": [["Sample mean of n independent values with mean μ and variance σ²", "\\bar X=\\frac1n\\sum_{i=1}^{n}X_i"], ["Expected value is unchanged", "E[\\bar X]=\\frac1n\\sum E[X_i]=\\mu"], ["Variances of independent variables add, constants square", "\\mathrm{Var}(\\bar X)=\\frac1{n^2}\\sum\\mathrm{Var}(X_i)=\\frac{\\sigma^2}{n}"], ["Standardize; the CLT says this tends to a standard normal", "Z=\\frac{\\bar X-\\mu}{\\sigma/\\sqrt n}\\ \\to\\ N(0,1)"]],
+    "Feature Extraction: SVD": [["SVD of a data matrix X (centred)", "X=U\\Sigma V^{T}"], ["Form the covariance matrix", "C=\\frac{X^{T}X}{n-1}=\\frac{V\\Sigma U^{T}U\\Sigma V^{T}}{n-1}"], ["Since U is orthogonal (UᵀU = I)", "C=V\\left(\\frac{\\Sigma^2}{n-1}\\right)V^{T}"], ["This is the eigen-decomposition: PCA directions = columns of V, eigenvalues = σ²/(n − 1)", "\\lambda_i=\\frac{\\sigma_i^2}{n-1}"]],
+    "Bayes Classifier & Multiclass Classification": [["If we predict class ŷ at x, the chance of a mistake is", "P(\\text{error}\\mid x)=1-P(\\hat y\\mid x)"], ["To make this as small as possible, make P(ŷ | x) as large as possible", "\\hat y=\\arg\\max_k P(C_k\\mid x)"], ["Use Bayes' rule; P(x) is the same for every class", "\\hat y=\\arg\\max_k P(x\\mid C_k)P(C_k)"], ["This is the lowest possible error rate (the Bayes error)", "\\varepsilon^*=E_x\\big[1-\\max_k P(C_k\\mid x)\\big]"]]
+  });
+  $.extend(ALGO, {
+    "Feature Selection Process & Approaches": ["FORWARD SELECTION: S \u2190 empty set", "repeat until |S| = k or no improvement:", "    for each feature f not in S: score the model trained on S \u222a {f} (cross-validation)", "    add the best f to S", "BACKWARD / RFE: start with all features; repeatedly train, drop the weakest, until k remain", "FILTER: score each feature once (correlation, mutual information) and keep the top k", "validate the final subset on held-out data"],
+    "Feature Subset Selection: Relevancy & Redundancy": ["compute relevance Rel(f, y) of every feature (correlation or mutual information)", "S \u2190 {feature with the highest relevance}", "while |S| < k:", "    for each candidate f not in S: score(f) = Rel(f, y) \u2212 mean over s in S of Red(f, s)", "    add the candidate with the highest score to S", "return S"],
+    "Bayes Classifier & Multiclass Classification": ["estimate priors P(C_k) from class frequencies", "estimate likelihoods P(x | C_k) for each class", "for a new x: compute score_k = P(x | C_k) P(C_k) for every k", "normalize to posteriors and return argmax_k", "ONE-VS-REST: train K binary models; predict the class whose model gives the highest score"]
+  });
+  $.extend(VIZMAP, { "Discrete & Continuous Distributions": "norm", "Multiple Random Variables & Central Limit Theorem": "clt" });
+  VNAME.clt = "Central Limit Theorem: increase the sample size n";
+  VIZ.clt = function (el) {
+    var b = vbox(el, slider("n", "Sample size n", 1, 50, 1, 1) + '<button class="btn btn-sm btn-primary" data-a="go">Draw new samples</button>');
+    var r = rnd(77), lo = 0, hi = 3, bins = 30;
+    function draw() {
+      var n = b.v("n"), N = 2000, means = [], i, j, s, h = new Array(bins).fill(0);
+      for (i = 0; i < N; i++) { s = 0; for (j = 0; j < n; j++) s += -Math.log(1 - r()); means.push(s / n); }     // exponential population (mean 1, skewed)
+      means.forEach(function (m) { var k = Math.floor((m - lo) / (hi - lo) * bins); if (k >= 0 && k < bins) h[k]++; });
+      var mx = Math.max.apply(null, h), bw = (b.W - 45) / bins, ph = b.H - 45; axes(b);
+      h.forEach(function (c, k) { b.g.fillStyle = "rgba(36,87,197,.55)"; b.g.fillRect(30 + k * bw, b.H - 25 - c / mx * ph, bw - 1, c / mx * ph); });
+      var sd = 1 / Math.sqrt(n), f = function (x) { return Math.exp(-0.5 * Math.pow((x - 1) / sd, 2)); };
+      curve(b.g, f, lo, hi, function (x) { return 30 + (x - lo) / (hi - lo) * (b.W - 45); }, function (y) { return b.H - 25 - y * 0.95 * ph; }, "#e07a1f", 2.5);
+      var m1 = means.reduce(function (a, c) { return a + c; }, 0) / N, sd1 = Math.sqrt(means.reduce(function (a, c) { return a + Math.pow(c - m1, 2); }, 0) / N);
+      b.out.innerHTML = "n = <b>" + n + "</b>: mean of the sample means = <b>" + m1.toFixed(3) + "</b>, spread = <b>" + sd1.toFixed(3) + "</b> (theory \u03c3/\u221an = " + sd.toFixed(3) + "). " + (n < 5 ? "The population is skewed, so the histogram is skewed too." : "Orange curve = normal approximation; the histogram now follows it.");
+    }
+    $(el).on("input", "input[type=range]", draw); $(el).on("click", "[data-a=go]", draw); draw();
+  };
+  $.extend(QUIZ, {
+    "Feature Transformation & Construction": [["Which transform reduces right skew in positive data?", "Log transform", "One-hot encoding", "Min-max scaling only", "Adding noise", "Logs compress large values."], ["Creating income per year of age is an example of:", "Feature construction", "Feature scaling", "Feature deletion", "Overfitting", "A new feature is built from existing ones."]],
+    "Feature Extraction: SVD": [["Singular values in SVD are:", "Non-negative and sorted from largest to smallest", "Always negative", "Always equal", "Random", "They measure the strength of each component."], ["Keeping the top-k singular values gives:", "The best rank-k approximation", "A random approximation", "The original matrix only", "A larger matrix", "This is the Eckart-Young result."]],
+    "Feature Subset Selection: Relevancy & Redundancy": [["A redundant feature is one that:", "Repeats information in another feature", "Has no relation to the target", "Is always categorical", "Has missing values", "Highly correlated features carry the same signal."], ["mRMR picks features with:", "High relevance and low redundancy", "Low relevance and high redundancy", "Highest variance only", "Random choice", "Maximum Relevance, Minimum Redundancy."]],
+    "Feature Selection Process & Approaches": [["RFE is which type of selection?", "Wrapper", "Filter", "Embedded", "Unsupervised", "It repeatedly trains a model and drops features."], ["Lasso performs feature selection because:", "It can set coefficients exactly to zero", "It adds features", "It scales the data", "It increases variance", "The L1 penalty gives sparse solutions."]],
+    "Joint, Conditional Probability & Bayes' Rule": [["P(A | B) equals:", "P(A, B) / P(B)", "P(A) + P(B)", "P(B) / P(A, B)", "P(A) P(B)", "Conditional probability definition."], ["If A and B are independent, P(A, B) is:", "P(A) P(B)", "P(A) + P(B)", "P(A | B)", "0", "Independence means the joint factorizes."]],
+    "Discrete & Continuous Distributions": [["Which distribution counts successes in n yes/no trials?", "Binomial", "Normal", "Exponential", "Uniform", "Binomial(n, p)."], ["For a normal distribution, about what fraction lies within one standard deviation?", "68%", "50%", "95%", "99.7%", "The 68-95-99.7 rule."]],
+    "Multiple Random Variables & Central Limit Theorem": [["The standard error of the sample mean is:", "\u03c3 / \u221an", "\u03c3 \u00b7 n", "\u03c3\u00b2", "n / \u03c3", "Averaging n values shrinks the spread by \u221an."], ["The CLT says that sample means are approximately normal when:", "The sample size is large enough", "The data are already normal", "The data are binary only", "n = 1", "It holds for almost any distribution with finite variance."]],
+    "Bayes Classifier & Multiclass Classification": [["The Bayes classifier chooses the class with:", "The largest posterior probability", "The largest prior only", "The smallest likelihood", "The most training points", "It minimizes the error rate."], ["One-vs-one with K = 5 classes needs how many models?", "10", "5", "20", "25", "K(K-1)/2 = 10."]]
   });
 
   /* ---------- RENDER ---------- */
