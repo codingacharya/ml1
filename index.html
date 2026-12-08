@@ -2321,7 +2321,175 @@ for name, m in [("OvR", OneVsRestClassifier(LinearSVC(max_iter=20000))), ("OvO",
     print(name, "macro-F1:", round(f1_score(y_te, m.fit(X_tr, y_tr).predict(X_te), average="macro"), 3))`,
     d:{t:"flow",s:["Features x","Estimate P(C given x) for each class","Pick the largest posterior","Predicted class","Check K by K confusion matrix"]},
     a:["Handwritten digit (10-class) recognition","Document topic classification","Species identification"],
-    alt:["<b>Softmax regression</b>: native multiclass","<b>Error-correcting output codes</b>: robust decomposition","<b>Hierarchical classification</b>: tree of classes"] }
+    alt:["<b>Softmax regression</b>: native multiclass","<b>Error-correcting output codes</b>: robust decomposition","<b>Hierarchical classification</b>: tree of classes"] },
+  { unit:"NEW", title:"Introduction to Regression",
+    theory:["<b>Regression</b> predicts a continuous target from one or more inputs by learning a function y = f(x) + noise.",
+            "Types: simple and multiple linear, polynomial, logistic (despite the name, classification), ridge/lasso, tree-based and neural regression.",
+            "Linear model assumptions: linearity, independent errors, constant error variance (homoscedasticity), roughly normal residuals, no strong multicollinearity.",
+            "Fit by minimizing a loss (usually squared error); judge with MAE, RMSE and R&sup2; on unseen data."],
+    libs:["scikit-learn","numpy"],
+    params:[["fit_intercept","Learn the constant term"],["coef_ / intercept_","Learned slope(s) and intercept"],["residuals","y minus prediction; should look random"]],
+    code:`import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import r2_score
+
+rng = np.random.default_rng(1)
+area = rng.uniform(500, 2500, 80).reshape(-1, 1)                    # house size
+price = 0.04 * area.ravel() + 10 + rng.normal(0, 4, 80)             # price in lakhs
+model = LinearRegression().fit(area, price)
+
+res = price - model.predict(area)
+print("Slope, intercept:", model.coef_[0].round(4), model.intercept_.round(2))
+print("R2:", round(r2_score(price, model.predict(area)), 3))
+print("Residual mean ~ 0:", res.mean().round(4), "| residual std:", res.std().round(2))
+print("Price for 1500 sq ft:", model.predict([[1500]]).round(2))`,
+    d:{t:"scatter",m:"reg",cap:"Regression fits a function through the data points"},
+    a:["Price and demand prediction","Forecasting sales and energy","Estimating effects (dose, advertising spend)"],
+    alt:["<b>statsmodels OLS</b>: p-values and diagnostics","<b>Robust regression</b>: Huber, RANSAC","<b>Gradient boosting regressors</b>: non-linear data"] },
+
+  { unit:"NEW", title:"Multiple Linear Regression",
+    theory:["Model: <code>&ycirc; = &beta;<sub>0</sub> + &beta;<sub>1</sub>x<sub>1</sub> + &beta;<sub>2</sub>x<sub>2</sub> + &hellip; + &beta;<sub>p</sub>x<sub>p</sub></code>; each &beta;<sub>j</sub> is the change in y per unit change in x<sub>j</sub> with the others fixed.",
+            "Solved by the normal equation <code>&beta; = (X<sup>T</sup>X)<sup>&minus;1</sup>X<sup>T</sup>y</code> or by gradient descent.",
+            "<b>Multicollinearity</b> (correlated predictors) makes coefficients unstable; check VIF &gt; 5-10. Use <b>adjusted R&sup2;</b> when comparing models with different numbers of features.",
+            "Standardize features if you want to compare coefficient sizes."],
+    libs:["scikit-learn","numpy","pandas"],
+    params:[["coef_","One coefficient per feature"],["intercept_","&beta;0"],["Ridge(alpha)","Stabilizes correlated features"]],
+    code:`import numpy as np, pandas as pd
+from sklearn.datasets import load_diabetes
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import cross_val_score
+
+X, y = load_diabetes(return_X_y=True, as_frame=True)
+model = LinearRegression().fit(X, y)
+print(pd.Series(model.coef_, index=X.columns).round(1))
+print("CV R2:", cross_val_score(LinearRegression(), X, y, cv=5, scoring="r2").mean().round(3))
+
+Xb = np.c_[np.ones(len(X)), X.values]                        # normal equation by hand
+beta = np.linalg.solve(Xb.T @ Xb, Xb.T @ y.values)
+print("Same intercept:", np.isclose(beta[0], model.intercept_))`,
+    d:{t:"flow",s:["Several features X","Build design matrix with a column of 1s","Solve (XtX) beta = Xt y","Check VIF + adjusted R2","Predict y"]},
+    a:["House price from size, rooms, age","Sales from ad spend on several channels","Medical risk scores"],
+    alt:["<b>Ridge / Lasso / ElasticNet</b>: regularized versions","<b>PLS regression</b>: correlated predictors","<b>GAMs</b>: non-linear effects"] },
+
+  { unit:"NEW", title:"Polynomial Regression",
+    theory:["Fit curves by adding powers of x: <code>&ycirc; = &beta;<sub>0</sub> + &beta;<sub>1</sub>x + &beta;<sub>2</sub>x&sup2; + &hellip; + &beta;<sub>d</sub>x<sup>d</sup></code>.",
+            "It is still <b>linear in the parameters</b>, so ordinary least squares applies after expanding the features.",
+            "Degree d controls complexity: low d underfits, high d overfits and swings wildly at the edges. Choose d with cross-validation.",
+            "Scale x first; add Ridge regularization for high degrees."],
+    libs:["scikit-learn","numpy"],
+    params:[["degree","Highest power of x"],["include_bias","Adds a constant column"],["Ridge(alpha)","Controls wiggliness"]],
+    code:`import numpy as np
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import make_pipeline
+from sklearn.model_selection import cross_val_score, KFold
+
+rng = np.random.RandomState(2)
+X = np.sort(rng.uniform(-3, 3, 80)).reshape(-1, 1)
+y = 0.5 * X.ravel() ** 2 - X.ravel() + rng.normal(0, 0.7, 80)           # a curved relationship
+
+for d in [1, 2, 3, 8]:
+    model = make_pipeline(PolynomialFeatures(d, include_bias=False), StandardScaler(), Ridge(alpha=1e-3))
+    print(f"degree {d}: CV R2 = {cross_val_score(model, X, y, cv=KFold(5, shuffle=True, random_state=0), scoring='r2').mean():.3f}")`,
+    d:{t:"scatter",m:"curve",cap:"A polynomial can follow a curved relationship"},
+    a:["Growth and decay curves","Trajectory and sensor calibration","Fitting trends in sales data"],
+    alt:["<b>Splines / GAMs</b>: smoother local curves","<b>Kernel ridge</b>: flexible non-linear fits","<b>Tree-based regressors</b>: no equation needed"] },
+
+  { unit:"NEW", title:"Maximum Likelihood Estimation (MLE)",
+    theory:["MLE picks the parameters that make the observed data <b>most probable</b>: <code>&theta;&ycirc; = argmax<sub>&theta;</sub> &prod; P(x<sub>i</sub> | &theta;)</code>.",
+            "Work with the <b>log-likelihood</b> (a sum), differentiate, set to zero.",
+            "Bernoulli: &pcirc; = (number of successes) / n. Gaussian: &mu;&ycirc; = sample mean, &sigma;&ycirc;&sup2; = (1/n) &Sigma;(x &minus; &mu;&ycirc;)&sup2;.",
+            "Link to ML: least squares = MLE with Gaussian noise; logistic regression and cross-entropy = MLE with Bernoulli labels."],
+    libs:["numpy","scipy"],
+    params:[["log-likelihood","Sum of log probabilities"],["minimize","Minimize the negative log-likelihood"],["ddof","0 for MLE variance, 1 for unbiased"]],
+    code:`import numpy as np
+from scipy.optimize import minimize
+from scipy.stats import norm
+
+heads, n = 7, 10                                           # Bernoulli MLE
+print("MLE of p:", heads / n)
+ll = lambda p: heads * np.log(p) + (n - heads) * np.log(1 - p)
+print("log-lik at p=0.7:", round(ll(0.7), 3), "| at p=0.5:", round(ll(0.5), 3))
+
+data = np.array([4, 8, 6, 5, 7.0])                         # Gaussian MLE
+nll = lambda t: -norm.logpdf(data, loc=t[0], scale=np.exp(t[1])).sum()
+res = minimize(nll, x0=[0.0, 0.0])
+print("Numerical MLE mu, var:", res.x[0].round(3), np.exp(res.x[1]) ** 2)
+print("Closed form      mu, var:", data.mean(), data.var(ddof=0))`,
+    d:{t:"flow",s:["Choose a probability model","Write the likelihood","Take the log","Differentiate, set to zero","Parameter estimates"]},
+    a:["Fitting distributions to data","Training logistic regression and neural nets","Estimating HMM and mixture parameters"],
+    alt:["<b>MAP estimation</b>: MLE with a prior","<b>Bayesian inference</b>: full posterior","<b>Method of moments</b>: simpler estimator"] },
+
+  { unit:"NEW", title:"Classification Model & Learning Steps",
+    theory:["Classification predicts a <b>discrete label</b>: binary (spam / not spam), multiclass (digit 0-9) or multilabel (several tags).",
+            "<b>Learning steps</b>: collect labelled data &rarr; preprocess &rarr; split train/test &rarr; choose algorithm &rarr; train &rarr; validate and tune &rarr; test once &rarr; deploy and monitor.",
+            "The model learns a <b>decision boundary</b> separating classes; many models also give class probabilities.",
+            "Evaluate with a confusion matrix, precision, recall, F1 and ROC-AUC."],
+    libs:["scikit-learn"],
+    params:[["stratify","Keep class ratios in the split"],["predict_proba","Class probabilities"],["classification_report","Per-class precision, recall, F1"]],
+    code:`from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+from sklearn.metrics import classification_report
+
+X, y = load_breast_cancer(return_X_y=True)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=0)     # split
+
+pipe = Pipeline([("scale", StandardScaler()), ("clf", SVC(probability=True))])                    # preprocess + algorithm
+search = GridSearchCV(pipe, {"clf__C": [0.1, 1, 10]}, cv=5).fit(X_tr, y_tr)                       # train + tune
+print("Best C:", search.best_params_, "| CV accuracy:", round(search.best_score_, 3))
+print(classification_report(y_te, search.predict(X_te)))                                           # final test`,
+    d:{t:"flow",s:["Labelled data","Preprocess + split","Choose algorithm","Train + tune","Test once","Deploy + monitor"]},
+    a:["Spam, fraud and disease classification","Image and document labelling","Customer churn prediction"],
+    alt:["<b>Calibrated classifiers</b>: reliable probabilities","<b>Cost-sensitive learning</b>: unequal error costs","<b>Active learning</b>: label only informative data"] },
+
+  { unit:"NEW", title:"Distance Measures",
+    theory:["<b>Euclidean</b> (L2): straight-line distance. <b>Manhattan</b> (L1): sum of absolute differences. <b>Minkowski</b>: general form with order p. <b>Chebyshev</b>: largest single difference.",
+            "<b>Cosine similarity</b>: angle between vectors (good for text); <b>Hamming</b>: number of differing positions (binary or categorical); <b>Jaccard</b>: overlap of sets.",
+            "Distances need <b>scaled features</b>; in very high dimensions distances become similar (curse of dimensionality).",
+            "The chosen distance changes KNN, K-Means and hierarchical clustering results."],
+    libs:["scipy","numpy"],
+    params:[["p","Minkowski order (1 = Manhattan, 2 = Euclidean)"],["metric","Name of the distance in scikit-learn"],["cosine","1 &minus; cosine similarity"]],
+    code:`import numpy as np
+from scipy.spatial import distance as d
+
+a, b = np.array([1, 2, 3]), np.array([4, 0, 3])
+print("Euclidean :", round(d.euclidean(a, b), 3))
+print("Manhattan :", d.cityblock(a, b))
+print("Chebyshev :", d.chebyshev(a, b))
+print("Minkowski3:", round(d.minkowski(a, b, p=3), 3))
+print("Cosine sim:", round(1 - d.cosine(a, b), 3))
+print("Hamming   :", d.hamming([1, 0, 1, 1], [1, 1, 0, 1]))      # fraction of differing bits
+print("Jaccard   :", round(d.jaccard([1, 1, 0, 1], [1, 0, 0, 1]), 3))`,
+    d:{t:"scatter",m:"knn",cap:"The chosen distance decides which points count as 'nearest'"},
+    a:["KNN and clustering","Text similarity (cosine)","Recommending similar items"],
+    alt:["<b>Mahalanobis distance</b>: accounts for correlation","<b>Dynamic time warping</b>: time series","<b>Learned metrics</b>: siamese networks"] },
+
+  { unit:"NEW", title:"Kernel Trick",
+    theory:["Some data cannot be separated by a straight line in the original space but can be in a higher-dimensional feature space &phi;(x).",
+            "The <b>kernel trick</b> computes the dot product <code>&phi;(x)&middot;&phi;(z)</code> directly as <code>K(x, z)</code> without ever building &phi;(x), so it is cheap.",
+            "Common kernels: <b>linear</b> x&middot;z, <b>polynomial</b> (x&middot;z + c)<sup>d</sup>, <b>RBF</b> exp(&minus;&gamma;&Vert;x&minus;z&Vert;&sup2;), <b>sigmoid</b>.",
+            "Used in SVM, kernel ridge, kernel PCA and Gaussian processes. A valid kernel must be symmetric and positive semi-definite."],
+    libs:["scikit-learn","numpy"],
+    params:[["kernel","'linear', 'poly', 'rbf', 'sigmoid'"],["gamma","Reach of a single point (RBF)"],["C","Penalty for misclassification"]],
+    code:`import numpy as np
+from sklearn.datasets import make_circles
+from sklearn.svm import SVC
+from sklearn.model_selection import cross_val_score
+
+X, y = make_circles(n_samples=300, factor=0.4, noise=0.08, random_state=0)   # not linearly separable
+for k in ["linear", "poly", "rbf"]:
+    print(f"{k:6s} kernel accuracy: {cross_val_score(SVC(kernel=k, gamma='scale'), X, y, cv=5).mean():.3f}")
+
+x, z = np.array([1.0, 2.0]), np.array([3.0, 1.0])               # kernel = dot product in feature space
+phi = lambda v: np.array([v[0]**2, np.sqrt(2) * v[0] * v[1], v[1]**2])
+print("K(x,z) = (x.z)^2          :", (x @ z) ** 2)
+print("phi(x) . phi(z) explicitly:", round(phi(x) @ phi(z), 3))`,
+    d:{t:"flow",s:["Data not separable in 2D","Map to higher dimension (implicitly)","Linear boundary there","Kernel K(x, z) does the math","Curved boundary in original space"]},
+    a:["SVM on images and text","Bioinformatics sequence classification","Kernel PCA for non-linear reduction"],
+    alt:["<b>Random Fourier features</b>: fast kernel approximation","<b>Gaussian processes</b>: kernels for regression","<b>Neural networks</b>: learn the mapping instead"] }
   ];
 
   // ======= NEW SYLLABUS STRUCTURE =======
@@ -3096,6 +3264,32 @@ for name, m in [("OvR", OneVsRestClassifier(LinearSVC(max_iter=20000))), ("OvO",
     "Discrete & Continuous Distributions": [["Which distribution counts successes in n yes/no trials?", "Binomial", "Normal", "Exponential", "Uniform", "Binomial(n, p)."], ["For a normal distribution, about what fraction lies within one standard deviation?", "68%", "50%", "95%", "99.7%", "The 68-95-99.7 rule."]],
     "Multiple Random Variables & Central Limit Theorem": [["The standard error of the sample mean is:", "\u03c3 / \u221an", "\u03c3 \u00b7 n", "\u03c3\u00b2", "n / \u03c3", "Averaging n values shrinks the spread by \u221an."], ["The CLT says that sample means are approximately normal when:", "The sample size is large enough", "The data are already normal", "The data are binary only", "n = 1", "It holds for almost any distribution with finite variance."]],
     "Bayes Classifier & Multiclass Classification": [["The Bayes classifier chooses the class with:", "The largest posterior probability", "The largest prior only", "The smallest likelihood", "The most training points", "It minimizes the error rate."], ["One-vs-one with K = 5 classes needs how many models?", "10", "5", "20", "25", "K(K-1)/2 = 10."]]
+  });
+
+
+  /* ---------- Unit III extras: formulas, derivations, algorithms, quizzes, demos ---------- */
+  $.extend(MATHX, {"Introduction to Regression": {"f": [{"n": "Model", "t": "y=\\beta_0+\\beta_1x+\\varepsilon", "w": ""}, {"n": "Residual", "t": "e_i=y_i-\\hat y_i", "w": ""}, {"n": "Sum of squared errors", "t": "SSE=\\sum_i e_i^2", "w": "Least squares picks the β that minimize this"}, {"n": "Least-squares solution", "t": "\\beta_1=\\frac{\\sum(x_i-\\bar x)(y_i-\\bar y)}{\\sum(x_i-\\bar x)^2},\\quad\\beta_0=\\bar y-\\beta_1\\bar x", "w": ""}], "q": "Fit a line to $x=(1,2,3,4,5)$ and $y=(2.2,2.8,4.5,3.7,5.5)$ and predict $y$ at $x=6$.", "s": ["$\\bar x=3$, $\\bar y=3.74$; $\\sum(x-\\bar x)(y-\\bar y)=7.5$, $\\sum(x-\\bar x)^2=10$.", "$\\beta_1=0.75$, $\\beta_0=3.74-0.75\\times3=1.49$.", "Residuals: -0.04, -0.19, 0.76, -0.79, 0.26 (sum $\\approx0$); $SSE=1.31$.", "$R^2=1-1.31/6.93=0.811$.", "Prediction at $x=6$: $\\hat y=1.49+0.75\\times6=5.99$."], "r": "The fitted line is $\\hat y=1.49+0.75x$ with $R^2\\approx0.81$; the forecast at $x=6$ is 5.99."}, "Multiple Linear Regression": {"f": [{"n": "Model", "t": "\\hat y=\\beta_0+\\beta_1x_1+\\beta_2x_2+\\dots+\\beta_px_p", "w": ""}, {"n": "Matrix form", "t": "\\hat y=X\\beta", "w": ""}, {"n": "Normal equation", "t": "\\hat\\beta=(X^{T}X)^{-1}X^{T}y", "w": ""}, {"n": "Adjusted R squared", "t": "\\bar R^2=1-(1-R^2)\\frac{n-1}{n-p-1}", "w": ""}, {"n": "VIF (multicollinearity)", "t": "VIF_j=\\frac1{1-R_j^2}", "w": "VIF above 5 to 10 is a warning"}], "q": "Five houses with two features $(x_1,x_2)$ = (1,2), (2,1), (3,4), (4,3), (5,5) and prices $y=(6.2,\\,6.4,\\,13.1,\\,13.3,\\,18.5)$. Fit the model.", "s": ["$X^TX=\\begin{pmatrix}5&15&15\\\\15&55&53\\\\15&53&55\\end{pmatrix}$, $X^Ty=\\begin{pmatrix}57.5\\\\204\\\\203.6\\end{pmatrix}$ (first column of $X$ is all 1s).", "Solving $X^TX\\beta=X^Ty$ gives $\\beta=(1.067,\\,1.839,\\,1.639)$.", "$SSE=0.006$, $R^2=0.9999$, adjusted $R^2=0.9999$.", "Prediction for $(x_1,x_2)=(6,4)$: $1.07+1.84\\times6+1.64\\times4=18.66$."], "r": "Price $\\approx 1.07+1.84x_1+1.64x_2$: each extra unit of $x_1$ adds about 1.8 and of $x_2$ about 1.6 to the price, with the other fixed."}, "Polynomial Regression": {"f": [{"n": "Model", "t": "\\hat y=\\beta_0+\\beta_1x+\\beta_2x^2+\\dots+\\beta_dx^d", "w": ""}, {"n": "Design matrix", "t": "X=\\begin{pmatrix}1&x_1&x_1^2\\\\1&x_2&x_2^2\\\\\\vdots&\\vdots&\\vdots\\end{pmatrix}", "w": "Linear in β, so the normal equation still applies"}, {"n": "Normal equation", "t": "\\hat\\beta=(X^{T}X)^{-1}X^{T}y", "w": ""}, {"n": "Parameter count", "t": "d+1", "w": "degree d with an intercept"}], "q": "Points $(-1,2)$, $(0,1)$, $(1,2)$. Fit a quadratic and compare with a straight line at $x=2$.", "s": ["Design matrix rows: $[1,-1,1]$, $[1,0,0]$, $[1,1,1]$.", "Solving $X\\beta=y$ gives $\\beta=(1,\\,0,\\,1)$, i.e. $\\hat y=1+x^2$.", "Quadratic prediction at $x=2$: $1+4=5$.", "Straight line: slope $0$, intercept $5/3$, so $\\hat y(2)=1.667$ and $SSE=0.667$ on the three points (the quadratic has $SSE=0$)."], "r": "The curved model fits exactly and predicts 5 at $x=2$; the straight line underfits (SSE 0.667) and predicts 1.667."}, "Maximum Likelihood Estimation (MLE)": {"f": [{"n": "Likelihood", "t": "L(\\theta)=\\prod_{i=1}^{n}P(x_i\\mid\\theta)", "w": ""}, {"n": "Log-likelihood", "t": "\\ell(\\theta)=\\sum_i\\ln P(x_i\\mid\\theta)", "w": ""}, {"n": "Bernoulli MLE", "t": "\\hat p=\\frac{k}{n}", "w": ""}, {"n": "Gaussian MLE", "t": "\\hat\\mu=\\bar x,\\qquad\\hat\\sigma^2=\\frac1n\\sum(x_i-\\bar x)^2", "w": ""}, {"n": "Poisson MLE", "t": "\\hat\\lambda=\\bar x", "w": ""}], "q": "A coin shows 7 heads in 10 tosses. Data $4,8,6,5,7$ are assumed Gaussian. Counts $2,3,1,4$ are assumed Poisson.", "s": ["Bernoulli: $\\hat p=7/10=0.7$; $\\ell(0.7)=7\\ln0.7+3\\ln0.3=-6.109$ versus $\\ell(0.5)=-6.931$.", "Gaussian: $\\hat\\mu=30/5=6$, $\\hat\\sigma^2=(4+4+0+1+1)/5=2$ (the unbiased estimate would divide by 4: 2.5).", "Poisson: $\\hat\\lambda=(2+3+1+4)/4=2.5$."], "r": "MLE picks the parameter that makes the observed data most likely: p = 0.7, mu = 6 with variance 2, lambda = 2.5."}, "Classification Model & Learning Steps": {"f": [{"n": "Decision rule with threshold", "t": "\\hat y=\\begin{cases}1&P(y=1\\mid x)\\ge t\\\\0&\\text{otherwise}\\end{cases}", "w": ""}, {"n": "Accuracy", "t": "\\frac{TP+TN}{n}", "w": ""}, {"n": "Precision, recall, F1", "t": "P=\\frac{TP}{TP+FP},\\;R=\\frac{TP}{TP+FN},\\;F_1=\\frac{2PR}{P+R}", "w": ""}, {"n": "Stratified split size", "t": "n_{test}=\\lfloor n\\cdot\\text{test\\_size}\\rfloor", "w": ""}], "q": "A classifier outputs $P(y=1\\mid x)=0.62$ for a patient. On 100 test cases it has $TP=45$, $FP=5$, $FN=10$, $TN=40$.", "s": ["Threshold $t=0.5$: $0.62\\ge0.5\\Rightarrow\\hat y=1$. Threshold $t=0.7$: $0.62<0.7\\Rightarrow\\hat y=0$.", "Accuracy $=(45+40)/100=0.85$.", "Precision $=45/50=0.9$, recall $=45/55=0.818$.", "$F_1=2\\times0.9\\times0.818/(0.9+0.818)=0.857$."], "r": "At t = 0.5 the patient is flagged; raising t to 0.7 would make the model more cautious (higher precision, lower recall). Overall accuracy is 85%."}, "Distance Measures": {"f": [{"n": "Minkowski (order p)", "t": "d_p(a,b)=\\Big(\\sum_i|a_i-b_i|^p\\Big)^{1/p}", "w": "p = 1 Manhattan, p = 2 Euclidean"}, {"n": "Chebyshev", "t": "d_\\infty=\\max_i|a_i-b_i|", "w": ""}, {"n": "Cosine similarity", "t": "\\cos\\theta=\\frac{a\\cdot b}{\\lVert a\\rVert\\lVert b\\rVert}", "w": ""}, {"n": "Hamming and Jaccard", "t": "d_H=\\frac{\\#\\text{differing positions}}{n},\\quad d_J=1-\\frac{|A\\cap B|}{|A\\cup B|}", "w": ""}], "q": "Let $a=(1,2,3)$ and $b=(4,0,3)$. Compute the distances. Also Hamming for $1011$ vs $1101$ and Jaccard for sets $\\{1,2,4\\}$ and $\\{1,4,5\\}$.", "s": ["Differences $=(3,\\,2,\\,0)$: Euclidean $=\\sqrt{9+4+0}=3.606$.", "Manhattan $=3+2+0=5$; Chebyshev $=\\max(3,2,0)=3$; Minkowski $p=3$: $(27+8+0)^{1/3}=3.271$.", "Cosine: $a\\cdot b=13$, $\\lVert a\\rVert=\\sqrt{14}$, $\\lVert b\\rVert=5$, so $\\cos\\theta=13/(3.742\\times5)=0.695$.", "Hamming: positions 2 and 3 differ, so $2/4=0.5$.", "Jaccard: $|A\\cap B|=2$, $|A\\cup B|=4$, so $d_J=1-2/4=0.5$."], "r": "Different measures give different 'closeness': Chebyshev 3, Euclidean 3.61, Manhattan 5. Scale the features first, otherwise the largest-range feature dominates."}, "Kernel Trick": {"f": [{"n": "Kernel definition", "t": "K(x,z)=\\varphi(x)\\cdot\\varphi(z)", "w": ""}, {"n": "Polynomial kernel", "t": "K(x,z)=(x\\cdot z+c)^d", "w": ""}, {"n": "RBF kernel", "t": "K(x,z)=\\exp\\!\\big(-\\gamma\\lVert x-z\\rVert^2\\big)", "w": ""}, {"n": "Kernel SVM prediction", "t": "f(x)=\\operatorname{sign}\\Big(\\sum_i\\alpha_i y_i K(x_i,x)+b\\Big)", "w": ""}], "q": "$x=(1,2)$, $z=(3,1)$. Compare the kernel $K(x,z)=(x\\cdot z)^2$ with the explicit map $\\varphi(v)=(v_1^2,\\sqrt2\\,v_1v_2,\\,v_2^2)$. Then compute an RBF kernel with $\\gamma=0.5$.", "s": ["$x\\cdot z=1\\cdot3+2\\cdot1=5$, so $K(x,z)=5^2=25$.", "$\\varphi(x)=(1,\\,2.828,\\,4)$ and $\\varphi(z)=(9,\\,4.243,\\,1)$.", "$\\varphi(x)\\cdot\\varphi(z)=9+12+4=25$ (the same 25, without building the 3-D vectors).", "RBF: $\\lVert x-z\\rVert^2=4+1=5$, so $K=e^{-2.5}=0.0821$."], "r": "The kernel gives the 3-dimensional dot product (25) from the 2-dimensional inputs directly, which is why SVMs can work in very high-dimensional spaces cheaply."}});
+  $.extend(DERIV, {
+    "Introduction to Regression": [["Minimize the sum of squared errors over β₀ and β₁", "SSE=\\sum_i\\big(y_i-\\beta_0-\\beta_1x_i\\big)^2"], ["Set ∂SSE/∂β₀ = 0", "-2\\sum_i(y_i-\\beta_0-\\beta_1x_i)=0\\ \\Rightarrow\\ \\beta_0=\\bar y-\\beta_1\\bar x"], ["Set ∂SSE/∂β₁ = 0 and substitute β₀", "\\sum_i x_i\\big[(y_i-\\bar y)-\\beta_1(x_i-\\bar x)\\big]=0"], ["Solve for the slope", "\\beta_1=\\frac{\\sum(x_i-\\bar x)(y_i-\\bar y)}{\\sum(x_i-\\bar x)^2}=\\frac{\\mathrm{Cov}(x,y)}{\\mathrm{Var}(x)}"]],
+    "Maximum Likelihood Estimation (MLE)": [["Likelihood of k heads in n tosses with P(head) = p", "L(p)=p^{k}(1-p)^{n-k}"], ["Take the log (products become sums)", "\\ell(p)=k\\ln p+(n-k)\\ln(1-p)"], ["Differentiate and set to zero", "\\frac{d\\ell}{dp}=\\frac kp-\\frac{n-k}{1-p}=0"], ["Solve", "k(1-p)=(n-k)p\\ \\Rightarrow\\ \\hat p=\\frac kn"], ["Gaussian noise gives least squares: maximizing the likelihood minimizes the squared errors", "\\ell(\\mu)=-\\frac1{2\\sigma^2}\\sum(x_i-\\mu)^2+\\text{const}\\ \\Rightarrow\\ \\hat\\mu=\\bar x"]],
+    "Kernel Trick": [["Take x, z in two dimensions and the polynomial kernel of degree 2", "K(x,z)=(x_1z_1+x_2z_2)^2"], ["Expand the square", "K=x_1^2z_1^2+2x_1x_2z_1z_2+x_2^2z_2^2"], ["Group it as a dot product of two 3-D vectors", "K=\\big(x_1^2,\\sqrt2x_1x_2,x_2^2\\big)\\cdot\\big(z_1^2,\\sqrt2z_1z_2,z_2^2\\big)"], ["So K equals φ(x)·φ(z) without ever computing φ", "K(x,z)=\\varphi(x)\\cdot\\varphi(z)"]],
+    "Polynomial Regression": [["Write each sample as a row of powers of x", "x\\ \\mapsto\\ (1,\\,x,\\,x^2,\\dots,x^d)"], ["The model is linear in the coefficients", "\\hat y=X\\beta"], ["So the usual least-squares argument applies", "\\frac{\\partial}{\\partial\\beta}\\lVert y-X\\beta\\rVert^2=0\\ \\Rightarrow\\ X^{T}X\\beta=X^{T}y"]]
+  });
+  $.extend(ALGO, {
+    "Introduction to Regression": ["collect pairs (x, y) and plot them", "choose the model form (line, curve, several features)", "fit the parameters by minimizing the squared error", "check residuals: mean near 0, no pattern, roughly constant spread", "evaluate on held-out data (MAE, RMSE, R\u00b2)", "use the model to predict y for new x"],
+    "Multiple Linear Regression": ["build the design matrix X with a column of ones", "standardize features if coefficients must be compared", "solve (X\u1d40X)\u03b2 = X\u1d40y (or run gradient descent)", "check VIF; drop or combine collinear features", "report \u03b2, R\u00b2 and adjusted R\u00b2 using cross-validation", "predict \u0177 = X_new \u03b2"],
+    "Maximum Likelihood Estimation (MLE)": ["choose a probability model P(x | \u03b8)", "write the likelihood L(\u03b8) = \u03a0 P(x_i | \u03b8)", "take the log to get \u2113(\u03b8)", "differentiate \u2113 with respect to \u03b8 and set it to zero (or use gradient ascent)", "solve for \u03b8\u0302 and check it is a maximum"],
+    "Kernel Trick": ["choose a kernel K (linear, polynomial, RBF) and its parameters", "compute the kernel matrix K_ij = K(x_i, x_j) for the training data", "solve the SVM dual problem for the multipliers \u03b1_i", "predict: f(x) = sign( \u03a3 \u03b1_i y_i K(x_i, x) + b )", "tune C and the kernel parameters with cross-validation"]
+  });
+  $.extend(VIZMAP, { "Introduction to Regression": "gd", "Multiple Linear Regression": "gd", "Polynomial Regression": "poly", "Distance Measures": "knn", "Classification Model & Learning Steps": "roc" });
+  $.extend(QUIZ, {
+    "Introduction to Regression": [["Regression is used to predict:", "A continuous value", "A category only", "Cluster labels", "A rank without values", "Regression targets are numbers."], ["Least squares chooses parameters that minimize:", "The sum of squared residuals", "The number of features", "The largest feature", "The learning rate", "SSE is the cost being minimized."]],
+    "Multiple Linear Regression": [["A coefficient in multiple regression measures the effect of one feature:", "While the others are held fixed", "Ignoring the others", "Only if it is scaled", "Only for positive values", "Each \u03b2 is a partial effect."], ["A VIF well above 10 suggests:", "Multicollinearity", "Underfitting", "Perfect fit", "Missing labels", "The feature is almost predictable from the others."]],
+    "Polynomial Regression": [["Polynomial regression is still called linear because it is linear in:", "The coefficients", "The input x", "The degree", "The noise", "The features x, x\u00b2, ... enter linearly through \u03b2."], ["A very high polynomial degree usually causes:", "Overfitting", "Underfitting", "Faster training only", "No change", "The curve follows the noise."]],
+    "Maximum Likelihood Estimation (MLE)": [["MLE chooses the parameters that:", "Make the observed data most probable", "Minimize the number of parameters", "Maximize the prior", "Set all weights to zero", "That is the definition of maximum likelihood."], ["For 7 heads in 10 tosses the MLE of p is:", "0.7", "0.5", "0.3", "7", "p\u0302 = k / n."]],
+    "Classification Model & Learning Steps": [["The last step before deployment is usually:", "Testing once on unseen test data", "Training on the test set", "Choosing the algorithm", "Collecting more labels", "The test set gives the final, unbiased estimate."], ["Raising the decision threshold usually makes:", "Precision rise and recall fall", "Both rise", "Recall rise and precision fall", "Accuracy always rise", "Fewer, more confident positives are predicted."]],
+    "Distance Measures": [["Manhattan distance is the Minkowski distance with:", "p = 1", "p = 2", "p = 0", "p = infinity", "Sum of absolute differences."], ["Which measure is best for comparing text vectors?", "Cosine similarity", "Hamming distance", "Chebyshev distance", "Mahalanobis only", "Cosine ignores vector length."]],
+    "Kernel Trick": [["The kernel trick computes:", "Dot products in a higher-dimensional space without mapping the data", "The gradient", "The mean of each class", "The learning rate", "K(x, z) = \u03c6(x)\u00b7\u03c6(z)."], ["Which kernel can separate concentric circles?", "RBF", "Linear", "None can", "Identity", "RBF gives a non-linear, local boundary."]]
   });
 
   /* ---------- RENDER ---------- */
