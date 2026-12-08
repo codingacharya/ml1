@@ -16,7 +16,7 @@ INSTALL ON A PHONE
   Do not open the link inside WhatsApp / Instagram / Telegram - open it in Chrome or Safari.
 
 UPDATING LATER
-  Replace the files, and change  const VERSION = "v11"  in sw.js to "v8" (any new value),
+  Replace the files, and change  const VERSION = "v13"  in sw.js to "v8" (any new value),
   so phones pick up the new version.
 
 REAL APK (optional)
@@ -40,3 +40,14 @@ UNIT I ADDED
   14 new Unit I topics (ML process, well-posed problem, data types, EDA, data quality, model selection,
   cross-validation and bootstrapping, lazy vs eager, bias-variance, regression and clustering metrics,
   improving performance) are now in the app with formulas, worked examples, quizzes and demos.
+
+UNIT II ADDED
+  8 new Unit II topics (feature transformation and construction, SVD, relevancy and redundancy, selection
+  process and approaches, joint/conditional probability and Bayes' rule, distributions, multiple random
+  variables and the central limit theorem, Bayes classifier and multiclass) with formulas, worked
+  examples, derivations, quizzes and a new Central Limit Theorem demo.
+
+UNIT III ADDED
+  7 new Unit III topics (introduction to regression, multiple linear regression, polynomial regression,
+  maximum likelihood estimation, classification model and learning steps, distance measures, kernel trick)
+  with formulas, worked examples, derivations, pseudocode, quizzes and demos.
