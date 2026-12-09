@@ -2489,7 +2489,134 @@ print("K(x,z) = (x.z)^2          :", (x @ z) ** 2)
 print("phi(x) . phi(z) explicitly:", round(phi(x) @ phi(z), 3))`,
     d:{t:"flow",s:["Data not separable in 2D","Map to higher dimension (implicitly)","Linear boundary there","Kernel K(x, z) does the math","Curved boundary in original space"]},
     a:["SVM on images and text","Bioinformatics sequence classification","Kernel PCA for non-linear reduction"],
-    alt:["<b>Random Fourier features</b>: fast kernel approximation","<b>Gaussian processes</b>: kernels for regression","<b>Neural networks</b>: learn the mapping instead"] }
+    alt:["<b>Random Fourier features</b>: fast kernel approximation","<b>Gaussian processes</b>: kernels for regression","<b>Neural networks</b>: learn the mapping instead"] },
+  { unit:"NEW", title:"Introduction to Unsupervised Learning & vs Supervised",
+    theory:["<b>Unsupervised learning</b> finds structure in <b>unlabelled</b> data: groups (clustering), compact representations (dimensionality reduction), frequent patterns (association rules), unusual points (anomalies).",
+            "<b>Supervised</b> learning has a target label and measures error against it; unsupervised has no answer key, so evaluation is indirect (silhouette, usefulness).",
+            "Unlabelled data is cheap and plentiful; labelling is expensive, so unsupervised methods are often used for exploration or as a first step.",
+            "Typical algorithms: K-Means, hierarchical, DBSCAN, GMM, PCA, Apriori, autoencoders."],
+    libs:["scikit-learn"],
+    params:[["n_clusters","How many groups to find"],["labels_","Group assigned to each point"],["y","Used by supervised fit, ignored by unsupervised"]],
+    code:`from sklearn.datasets import load_iris
+from sklearn.cluster import KMeans
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import adjusted_rand_score
+
+X, y = load_iris(return_X_y=True)
+
+sup = LogisticRegression(max_iter=500).fit(X, y)                    # supervised: uses y
+print("Supervised accuracy       :", round(sup.score(X, y), 3))
+
+unsup = KMeans(n_clusters=3, n_init=10, random_state=0).fit(X)      # unsupervised: never sees y
+print("Unsupervised groups found :", sorted(set(unsup.labels_.tolist())))
+print("Agreement with true species (ARI):", round(adjusted_rand_score(y, unsup.labels_), 3))`,
+    d:{t:"branch",r:"Unsupervised vs supervised",s:["Supervised|labelled, predict","Unsupervised|unlabelled, discover","Evaluation|accuracy vs silhouette","Cost|labels are expensive"]},
+    a:["Customer segmentation","Exploring new datasets","Pre-training and feature learning"],
+    alt:["<b>Semi-supervised learning</b>: mix both","<b>Self-supervised learning</b>: labels from the data","<b>Weak supervision</b>: noisy labelling rules"] },
+
+  { unit:"NEW", title:"Applications of Unsupervised Learning",
+    theory:["<b>Customer segmentation</b> (marketing), <b>document and topic grouping</b>, <b>anomaly detection</b> (fraud, faults).",
+            "<b>Image compression</b> by colour clustering, <b>gene-expression</b> grouping, <b>social-network</b> communities.",
+            "<b>Market-basket analysis</b> (association rules), <b>recommendation</b> by similar users or items.",
+            "<b>Dimensionality reduction</b> for visualization and noise removal."],
+    libs:["scikit-learn","numpy"],
+    params:[["n_clusters","Colours or segments"],["cluster_centers_","Segment profiles / palette"],["inertia_","Total within-cluster error"]],
+    code:`import numpy as np
+from sklearn.cluster import KMeans
+
+rng = np.random.default_rng(0)                                  # customer segmentation
+spend = np.r_[rng.normal([20, 2], 3, (60, 2)), rng.normal([70, 8], 4, (60, 2)), rng.normal([45, 15], 3, (60, 2))]
+seg = KMeans(3, n_init=10, random_state=0).fit(spend)           # columns: monthly spend, visits
+print("Segment profiles (spend, visits):\\n", seg.cluster_centers_.round(1))
+print("Customers per segment:", np.bincount(seg.labels_))
+
+pixels = rng.integers(0, 256, (5000, 3)).astype(float)          # image colour quantization
+q = KMeans(8, n_init=3, random_state=0).fit(pixels)
+compressed = q.cluster_centers_[q.labels_]
+print("Colours before / after:", len(np.unique(pixels, axis=0)), "/", len(np.unique(compressed, axis=0)))`,
+    d:{t:"branch",r:"Applications",s:["Segmentation|marketing","Anomaly detection|fraud, faults","Compression|colours, features","Association|market basket"]},
+    a:["Retail customer groups","Banking anomaly alerts","Genomics and document clustering"],
+    alt:["<b>Topic models</b>: LDA, BERTopic","<b>Self-organizing maps</b>: visual clustering","<b>Embeddings + clustering</b>: modern text and image grouping"] },
+
+  { unit:"NEW", title:"Clustering & Its Types",
+    theory:["<b>Clustering</b> groups similar objects so that points in a group are close and points in different groups are far.",
+            "<b>Partitioning</b> (K-Means, K-Medoids): K flat clusters. <b>Hierarchical</b> (agglomerative, divisive): a tree of clusters. <b>Density-based</b> (DBSCAN): dense regions plus noise.",
+            "<b>Model-based</b> (Gaussian mixtures): probabilistic, soft membership. <b>Grid-based</b> (STING): cells in a grid. Also <b>hard</b> (one cluster) vs <b>soft</b> (probabilities) assignment.",
+            "Choice depends on cluster shape, size, noise, need to specify K, and data volume."],
+    libs:["scikit-learn"],
+    params:[["n_clusters","K for partitioning / hierarchical"],["eps, min_samples","DBSCAN density settings"],["linkage","How cluster distance is measured"]],
+    code:`from sklearn.datasets import make_moons
+from sklearn.cluster import KMeans, AgglomerativeClustering, DBSCAN
+from sklearn.mixture import GaussianMixture
+from sklearn.metrics import adjusted_rand_score
+
+X, true = make_moons(n_samples=400, noise=0.07, random_state=0)       # non-round clusters
+algos = {"K-Means": KMeans(2, n_init=10, random_state=0), "Hierarchical (single)": AgglomerativeClustering(2, linkage="single"),
+         "DBSCAN": DBSCAN(eps=0.2, min_samples=5), "Gaussian mixture": GaussianMixture(2, random_state=0)}
+for name, a in algos.items():
+    labels = a.fit_predict(X)
+    print(f"{name:22s} ARI vs truth = {adjusted_rand_score(true, labels):.3f}")`,
+    d:{t:"branch",r:"Types of clustering",s:["Partitioning|K-Means, K-Medoids","Hierarchical|tree of clusters","Density-based|DBSCAN","Model-based|Gaussian mixtures"]},
+    a:["Market segmentation","Image and document grouping","Spatial hotspot detection"],
+    alt:["<b>Spectral clustering</b>: graph-based","<b>OPTICS / HDBSCAN</b>: variable density","<b>BIRCH</b>: very large data"] },
+
+  { unit:"NEW", title:"k-Medoids Clustering",
+    theory:["A <b>medoid</b> is the actual data point in a cluster with the smallest total distance to all other points in that cluster.",
+            "<b>PAM</b> (Partitioning Around Medoids): choose K medoids, assign every point to the nearest, then try swapping a medoid with a non-medoid and keep the swap if the total cost falls.",
+            "Compared with K-Means: robust to outliers, works with any distance (even for categorical data), and the centres are real examples; but slower (O(K(n&minus;K)&sup2;) per pass).",
+            "Cost = &Sigma; distance(point, its medoid)."],
+    libs:["numpy","scikit-learn-extra"],
+    params:[["n_clusters","K medoids"],["metric","Any distance function"],["method","'pam' (accurate) or 'alternate' (faster)"]],
+    code:`import numpy as np
+
+def k_medoids(X, k, iters=50, seed=0):
+    rng = np.random.default_rng(seed)
+    D = np.abs(X[:, None] - X[None, :]) if X.ndim == 1 else np.linalg.norm(X[:, None] - X[None], axis=2)
+    med = rng.choice(len(X), k, replace=False)
+    cost = lambda m: D[:, m].min(axis=1).sum()
+    for _ in range(iters):
+        improved = False
+        for i in range(k):
+            for cand in range(len(X)):
+                if cand in med: continue
+                trial = med.copy(); trial[i] = cand
+                if cost(trial) < cost(med): med, improved = trial, True
+        if not improved: break
+    return med, D[:, med].argmin(axis=1), cost(med)
+
+X = np.array([1, 2, 3, 10, 11, 12, 25.0])                  # 25 is an outlier
+med, labels, c = k_medoids(X, 2)
+print("Medoids:", X[med], "| labels:", labels, "| cost:", c)
+from sklearn.cluster import KMeans
+km = KMeans(2, n_init=10, random_state=0).fit(X.reshape(-1, 1))
+print("K-Means centres:", km.cluster_centers_.ravel().round(1), "-> spends a whole cluster on the outlier")
+# Library version: from sklearn_extra.cluster import KMedoids; KMedoids(n_clusters=2).fit(X.reshape(-1,1))`,
+    d:{t:"flow",s:["Choose K medoids","Assign points to nearest medoid","Try swapping a medoid with a point","Keep swap if total cost drops","Stop when no swap helps"]},
+    a:["Clustering with outliers","Clustering categorical or mixed data","Choosing representative samples (real examples)"],
+    alt:["<b>CLARA / CLARANS</b>: k-medoids for big data","<b>K-Medians</b>: median-based centres","<b>Agglomerative clustering</b>: when K is unknown"] },
+
+  { unit:"NEW", title:"Hierarchical Clustering",
+    theory:["<b>Agglomerative</b> (bottom-up): start with each point as its own cluster and repeatedly merge the two closest. <b>Divisive</b> (top-down): split one big cluster repeatedly.",
+            "<b>Linkage</b> defines cluster distance: <b>single</b> (closest pair), <b>complete</b> (farthest pair), <b>average</b>, <b>Ward</b> (minimum increase in variance).",
+            "The <b>dendrogram</b> records every merge and its height; cutting it at a height gives the clusters, so K need not be chosen in advance.",
+            "Cost is O(n&sup2;) memory, so it suits small to medium data."],
+    libs:["scipy","scikit-learn","matplotlib"],
+    params:[["linkage","'ward', 'single', 'complete', 'average'"],["n_clusters / distance_threshold","Where to cut the tree"],["truncate_mode","Shorten a big dendrogram"]],
+    code:`import numpy as np
+import matplotlib.pyplot as plt
+from scipy.cluster.hierarchy import linkage, dendrogram, fcluster
+
+X = np.array([[1.0], [2.0], [6.0], [7.0], [15.0]])
+for method in ["single", "complete", "average", "ward"]:
+    Z = linkage(X, method=method)
+    print(f"{method:8s} merge heights:", Z[:, 2].round(2))      # distance at each merge
+
+Z = linkage(X, method="average")
+print("Cut into 2 clusters:", fcluster(Z, t=2, criterion="maxclust"))
+dendrogram(Z, labels=["a", "b", "c", "d", "e"]); plt.title("Dendrogram (average linkage)"); plt.show()`,
+    d:{t:"flow",s:["Every point is a cluster","Find the two closest clusters","Merge them","Repeat until one cluster remains","Cut the dendrogram at a chosen height"]},
+    a:["Gene-expression and taxonomy trees","Document and product hierarchies","Choosing K by looking at the dendrogram"],
+    alt:["<b>Divisive (DIANA)</b>: top-down","<b>BIRCH</b>: scalable hierarchy","<b>Fast clustering (fastcluster)</b>: speed for large n"] },
   ];
 
   // ======= NEW SYLLABUS STRUCTURE =======
@@ -3290,6 +3417,27 @@ print("phi(x) . phi(z) explicitly:", round(phi(x) @ phi(z), 3))`,
     "Classification Model & Learning Steps": [["The last step before deployment is usually:", "Testing once on unseen test data", "Training on the test set", "Choosing the algorithm", "Collecting more labels", "The test set gives the final, unbiased estimate."], ["Raising the decision threshold usually makes:", "Precision rise and recall fall", "Both rise", "Recall rise and precision fall", "Accuracy always rise", "Fewer, more confident positives are predicted."]],
     "Distance Measures": [["Manhattan distance is the Minkowski distance with:", "p = 1", "p = 2", "p = 0", "p = infinity", "Sum of absolute differences."], ["Which measure is best for comparing text vectors?", "Cosine similarity", "Hamming distance", "Chebyshev distance", "Mahalanobis only", "Cosine ignores vector length."]],
     "Kernel Trick": [["The kernel trick computes:", "Dot products in a higher-dimensional space without mapping the data", "The gradient", "The mean of each class", "The learning rate", "K(x, z) = \u03c6(x)\u00b7\u03c6(z)."], ["Which kernel can separate concentric circles?", "RBF", "Linear", "None can", "Identity", "RBF gives a non-linear, local boundary."]]
+  });
+
+
+  /* ---------- Unit IV extras: formulas, derivations, algorithms, quizzes, demos ---------- */
+  $.extend(MATHX, {"Introduction to Unsupervised Learning & vs Supervised": {"f": [{"n": "Supervised objective (needs labels y)", "t": "\\min_f\\ \\frac1n\\sum_i L\\big(y_i,f(x_i)\\big)", "w": ""}, {"n": "Unsupervised objective (K-Means example)", "t": "\\min_{C,\\mu}\\ \\sum_k\\sum_{x\\in C_k}\\lVert x-\\mu_k\\rVert^2", "w": "no labels appear"}, {"n": "Supervised score", "t": "\\text{Accuracy}=\\frac{\\text{correct}}{n}", "w": ""}, {"n": "Unsupervised score", "t": "s=\\frac{b-a}{\\max(a,b)}\\ \\text{(silhouette)}", "w": ""}], "q": "Six points $1,2,3,10,11,12$. (a) Supervised: true labels are $A,A,A,B,B,B$ and a model predicts $A,A,B,B,B,B$. (b) Unsupervised: K-Means with $K=2$ and no labels.", "s": ["(a) 5 of 6 predictions match, so accuracy $=5/6=0.833$.", "(b) Groups found: $\\{1,2,3\\}$ and $\\{10,11,12\\}$ with centres $2$ and $11$.", "$J=(1+0+1)+(1+0+1)=4$.", "For point 3: $a=1.5$ (mean distance to 1, 2), $b=8$ (mean distance to 10, 11, 12) so $s=(8-1.5)/8=0.8125$."], "r": "The supervised model is judged against answer labels (83%); the unsupervised one has no answer key, so it is judged by internal measures such as $J=4$ and a silhouette near 0.8."}, "Applications of Unsupervised Learning": {"f": [{"n": "Colour quantization (bits per pixel)", "t": "b=\\lceil\\log_2 K\\rceil", "w": "K colours in the palette"}, {"n": "Compression ratio", "t": "\\frac{24\\,N}{N\\lceil\\log_2K\\rceil+24K}", "w": "24-bit colour, N pixels"}, {"n": "Anomaly z-score", "t": "z=\\frac{x-\\mu}{\\sigma},\\quad |z|>3\\Rightarrow\\text{outlier}", "w": ""}, {"n": "Elbow rule", "t": "\\text{pick }K\\text{ where }J(K)\\text{ stops dropping sharply}", "w": ""}], "q": "An image has $N=5000$ pixels in 24-bit colour. Cluster the colours into a palette of $K=8$.", "s": ["Original size $=5000\\times24=120{,}000$ bits.", "Index per pixel needs $\\lceil\\log_28\\rceil=3$ bits.", "New size $=5000\\times3+8\\times24=15{,}192$ bits (indices + palette).", "Compression ratio $=120000/15192\\approx7.9$."], "r": "Colour clustering stores the image in about 12.7% of its original size (roughly 7.9$\\times$ smaller), at the cost of using only 8 colours."}, "Clustering & Its Types": {"f": [{"n": "DBSCAN core point", "t": "|N_\\varepsilon(p)|\\ge \\text{minPts}", "w": "Nε(p) = points within distance ε of p (including p)"}, {"n": "Soft membership (GMM)", "t": "\\gamma_{ik}=\\frac{\\pi_kN(x_i\\mid\\mu_k,\\Sigma_k)}{\\sum_j\\pi_jN(x_i\\mid\\mu_j,\\Sigma_j)}", "w": ""}, {"n": "Hard assignment (K-Means)", "t": "c_i=\\arg\\min_k\\lVert x_i-\\mu_k\\rVert", "w": ""}, {"n": "Agglomerative merges", "t": "n-1", "w": "for n points"}], "q": "DBSCAN with $\\varepsilon=1.5$ and $\\text{minPts}=3$ on the points $1,2,3,4,10$. Classify each point.", "s": ["$N_\\varepsilon(1)=\\{1,2\\}$ (size 2); $N_\\varepsilon(2)=\\{1,2,3\\}$ (3); $N_\\varepsilon(3)=\\{2,3,4\\}$ (3); $N_\\varepsilon(4)=\\{3,4\\}$ (2); $N_\\varepsilon(10)=\\{10\\}$ (1).", "Core points (size $\\ge3$): 2 and 3.", "Border points (not core, but within $\\varepsilon$ of a core): 1 (near 2) and 4 (near 3).", "Noise: 10, since it has too few neighbours and is not near a core point."], "r": "DBSCAN finds one cluster $\\{1,2,3,4\\}$ and labels 10 as noise; unlike K-Means it did not need the number of clusters."}, "k-Medoids Clustering": {"f": [{"n": "Cost of a medoid set", "t": "C(M)=\\sum_{i}\\min_{m\\in M}d(x_i,m)", "w": ""}, {"n": "Swap gain", "t": "\\Delta=C(M')-C(M)", "w": "accept the swap when Δ < 0"}, {"n": "1-D optimum", "t": "\\text{mean minimizes }\\sum(x-m)^2,\\quad\\text{median minimizes }\\sum|x-m|", "w": "explains robustness"}], "q": "Points $1,2,3,10,11,12,25$ with $K=2$. Start with medoids $\\{1,10\\}$ and try swaps.", "s": ["Start: costs $0+1+2+0+1+2+15=21$.", "Swap medoid $1\\to2$: $1+0+1+0+1+2+15=20$, so $\\Delta=-1$ (accept).", "Swap medoid $10\\to11$: $1+0+1+1+0+1+14=18$, so $\\Delta=-2$ (accept). No further swap lowers the cost.", "K-Means on the same data isolates 25 (centres 6.5 and 25, $SSE=125.5$) because squared error punishes the outlier; the medoid grouping has $SSE=151$ but its centres 2 and 11 stay real, typical points."], "r": "Final medoids are 2 and 11 with total distance 18; the outlier 25 simply joins the second cluster instead of forming its own."}, "Hierarchical Clustering": {"f": [{"n": "Single linkage", "t": "d(A,B)=\\min_{a\\in A,\\,b\\in B}d(a,b)", "w": ""}, {"n": "Complete linkage", "t": "d(A,B)=\\max_{a\\in A,\\,b\\in B}d(a,b)", "w": ""}, {"n": "Average linkage", "t": "d(A,B)=\\frac1{|A||B|}\\sum_{a,b}d(a,b)", "w": ""}, {"n": "Ward merge cost", "t": "\\Delta=\\frac{n_An_B}{n_A+n_B}\\lVert\\mu_A-\\mu_B\\rVert^2", "w": ""}], "q": "Points $1,2,6,7,15$. Merge $\\{1,2\\}$ and $\\{6,7\\}$ first, then compare linkages.", "s": ["First merges: $(1,2)$ at height 1 and $(6,7)$ at height 1.", "Between $A=\\{1,2\\}$ and $B=\\{6,7\\}$: single $=|2-6|=4$; complete $=|1-7|=6$; average $=(5+6+4+5)/4=5$.", "Ward: $\\mu_A=1.5$, $\\mu_B=6.5$, $\\Delta=\\tfrac{2\\cdot2}{4}\\times5^2=25$.", "Last merge with the point 15: single $=|7-15|=8$; complete $=|1-15|=14$; average $=(14+13+9+8)/4=11$."], "r": "Heights depend on the linkage: single 1, 1, 4, 8; complete 1, 1, 6, 14; average 1, 1, 5, 11. Cutting the dendrogram below height 4 gives the clusters $\\{1,2\\},\\{6,7\\},\\{15\\}$."}});
+  $.extend(DERIV, {
+    "k-Medoids Clustering": [["For one cluster of 1-D points, the squared-error centre m minimizes", "f(m)=\\sum_i(x_i-m)^2\\ \\Rightarrow\\ f'(m)=2\\sum_i(m-x_i)=0\\ \\Rightarrow\\ m=\\bar x"], ["The absolute-error centre minimizes", "g(m)=\\sum_i|x_i-m|\\ \\Rightarrow\\ g'(m)=\\sum_i\\operatorname{sign}(m-x_i)=0"], ["The derivative is zero when as many points lie below m as above it", "m=\\operatorname{median}(x_1,\\dots,x_n)"], ["A far outlier changes the mean a lot but the median very little, so medoids are robust", "\\text{medoid}=\\arg\\min_{x_j}\\sum_i d(x_i,x_j)"]],
+    "Hierarchical Clustering": [["Merged cluster centre", "\\mu_{AB}=\\frac{n_A\\mu_A+n_B\\mu_B}{n_A+n_B}"], ["Parallel-axis identity for the sum of squares about a new centre", "\\sum_{x\\in A}\\lVert x-\\mu_{AB}\\rVert^2=SSE_A+n_A\\lVert\\mu_A-\\mu_{AB}\\rVert^2"], ["Add the same identity for B; the increase in SSE after merging is", "\\Delta=n_A\\lVert\\mu_A-\\mu_{AB}\\rVert^2+n_B\\lVert\\mu_B-\\mu_{AB}\\rVert^2"], ["Substitute μ_AB and simplify (Ward's criterion)", "\\Delta=\\frac{n_An_B}{n_A+n_B}\\lVert\\mu_A-\\mu_B\\rVert^2"]]
+  });
+  $.extend(ALGO, {
+    "Clustering & Its Types": ["scale the features", "if the number of clusters is known and clusters are round: use K-Means (or k-Medoids with outliers)", "else if clusters have odd shapes or noise exists: use DBSCAN", "else if you want a tree of groupings: use hierarchical clustering", "else if soft membership is needed: use a Gaussian mixture", "evaluate with silhouette, Davies-Bouldin, stability and domain sense"],
+    "k-Medoids Clustering": ["choose K and pick K data points as initial medoids", "repeat until no swap lowers the cost:", "    assign every point to its nearest medoid", "    for each medoid m and each non-medoid o: swap them", "        if the total distance cost drops, keep the swap", "return medoids and labels"],
+    "Hierarchical Clustering": ["start with every point as its own cluster; compute the distance matrix", "repeat n \u2212 1 times:", "    find the two clusters with the smallest linkage distance", "    merge them and record the merge height", "    update distances to the new cluster (single, complete, average or Ward)", "draw the dendrogram and cut it at a height or at K clusters"]
+  });
+  $.extend(VIZMAP, { "Introduction to Unsupervised Learning & vs Supervised": "km", "Clustering & Its Types": "km", "k-Medoids Clustering": "km" });
+  $.extend(QUIZ, {
+    "Introduction to Unsupervised Learning & vs Supervised": [["Unsupervised learning works with:", "Unlabelled data", "Labelled data only", "Rewards only", "Test labels", "No target values are given."], ["Which is an unsupervised task?", "Grouping customers by behaviour", "Predicting house prices", "Spam or not spam", "Digit recognition with labels", "Grouping needs no labels."]],
+    "Applications of Unsupervised Learning": [["Colour quantization of an image uses:", "Clustering of pixel colours", "Regression", "Decision trees", "Backpropagation", "Cluster centres become the palette."], ["Market-basket analysis finds:", "Items that are bought together", "House prices", "Image labels", "Class probabilities", "It is association rule mining."]],
+    "Clustering & Its Types": [["Which method needs no number of clusters in advance?", "DBSCAN", "K-Means", "k-Medoids", "Gaussian mixture with fixed K", "DBSCAN finds clusters from density."], ["Gaussian mixture models give:", "Soft (probabilistic) membership", "Only hard labels", "No clusters", "Supervised labels", "Each point has a probability per cluster."]],
+    "k-Medoids Clustering": [["A medoid is:", "An actual data point in the cluster", "The mean of the cluster", "A random point", "The farthest point", "It has the smallest total distance to the others."], ["k-Medoids is more robust to outliers than K-Means because:", "It minimizes absolute distances (median-like)", "It uses more clusters", "It ignores distances", "It is faster", "Outliers pull a mean but barely move a median."]],
+    "Hierarchical Clustering": [["The tree that shows the merge order is a:", "Dendrogram", "Decision tree", "Heat map", "ROC curve", "Heights show merge distances."], ["Single linkage uses the distance between:", "The closest pair of points", "The farthest pair", "The cluster means", "All pairs averaged", "d(A, B) = min over pairs."]]
   });
 
   /* ---------- RENDER ---------- */

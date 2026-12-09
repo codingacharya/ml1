@@ -16,7 +16,7 @@ INSTALL ON A PHONE
   Do not open the link inside WhatsApp / Instagram / Telegram - open it in Chrome or Safari.
 
 UPDATING LATER
-  Replace the files, and change  const VERSION = "v13"  in sw.js to "v8" (any new value),
+  Replace the files, and change  const VERSION = "v14"  in sw.js to "v8" (any new value),
   so phones pick up the new version.
 
 REAL APK (optional)
@@ -51,3 +51,8 @@ UNIT III ADDED
   7 new Unit III topics (introduction to regression, multiple linear regression, polynomial regression,
   maximum likelihood estimation, classification model and learning steps, distance measures, kernel trick)
   with formulas, worked examples, derivations, pseudocode, quizzes and demos.
+
+UNIT IV ADDED
+  5 new Unit IV topics (unsupervised learning introduction and comparison, applications, clustering and
+  its types, k-Medoids, hierarchical clustering) with formulas, worked examples, derivations, pseudocode,
+  quizzes and demos.
