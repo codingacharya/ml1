@@ -2617,6 +2617,159 @@ dendrogram(Z, labels=["a", "b", "c", "d", "e"]); plt.title("Dendrogram (average 
     d:{t:"flow",s:["Every point is a cluster","Find the two closest clusters","Merge them","Repeat until one cluster remains","Cut the dendrogram at a chosen height"]},
     a:["Gene-expression and taxonomy trees","Document and product hierarchies","Choosing K by looking at the dendrogram"],
     alt:["<b>Divisive (DIANA)</b>: top-down","<b>BIRCH</b>: scalable hierarchy","<b>Fast clustering (fastcluster)</b>: speed for large n"] },
+  { unit:"NEW", title:"Artificial Neuron & Activation Functions",
+    theory:["An <b>artificial neuron</b> computes <code>z = &Sigma; w<sub>i</sub>x<sub>i</sub> + b</code> then applies an <b>activation function</b> <code>a = f(z)</code>.",
+            "<b>Sigmoid</b> (0 to 1, probabilities, can saturate), <b>tanh</b> (&minus;1 to 1, zero-centred), <b>ReLU</b> max(0, z) (fast, default in hidden layers), <b>Leaky ReLU</b> (avoids dead neurons), <b>softmax</b> (class probabilities in the output layer).",
+            "Without a <b>non-linear</b> activation, any stack of layers collapses into one linear model.",
+            "Biological neuron: dendrites (inputs), synapses (weights), cell body (sum), axon (output)."],
+    libs:["numpy"],
+    params:[["w","Weights"],["b","Bias"],["f","Activation function"]],
+    code:`import numpy as np
+
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+relu = lambda z: np.maximum(0, z)
+leaky = lambda z, a=0.01: np.where(z > 0, z, a * z)
+def softmax(z): e = np.exp(z - z.max()); return e / e.sum()
+
+x, w, b = np.array([0.5, 0.8]), np.array([0.4, 0.6]), -0.3
+z = w @ x + b
+print("z =", round(z, 3), "| sigmoid:", round(sigmoid(z), 4), "| tanh:", round(np.tanh(z), 4), "| relu:", relu(z))
+
+zs = np.array([-1.0, 0.0, 2.0])
+print("sigmoid:", sigmoid(zs).round(3), "tanh:", np.tanh(zs).round(3), "relu:", relu(zs), "leaky:", leaky(zs))
+print("softmax([2, 1, 0.1]) =", softmax(np.array([2, 1, 0.1])).round(3))`,
+    d:{t:"flow",s:["Inputs x","Multiply by weights w","Add bias, sum to z","Activation f(z)","Output a"]},
+    a:["Building blocks of every neural network","Probability output with sigmoid / softmax","ReLU for fast deep networks"],
+    alt:["<b>GELU / SiLU (Swish)</b>: used in transformers","<b>ELU / SELU</b>: smoother ReLU variants","<b>Maxout</b>: learnable piecewise activation"] },
+
+  { unit:"NEW", title:"Introduction to Deep Learning",
+    theory:["<b>Deep learning</b> uses neural networks with many layers; each layer learns a more abstract representation (edges &rarr; parts &rarr; objects).",
+            "Why now: large datasets, GPUs/TPUs, better algorithms (ReLU, dropout, batch normalization, Adam) and open frameworks (TensorFlow, PyTorch).",
+            "Main families: <b>CNN</b> (images), <b>RNN/LSTM</b> (sequences), <b>Transformers</b> (language and more), <b>autoencoders/GANs</b> (generation).",
+            "Needs more data and compute than classical ML but removes manual feature engineering."],
+    libs:["tensorflow / keras"],
+    params:[["layers.Dense(units)","Neurons in a layer"],["activation","Non-linearity of the layer"],["epochs, batch_size","Training length"],["Dropout(rate)","Regularization"]],
+    code:`# pip install tensorflow
+from tensorflow import keras
+from tensorflow.keras import layers
+
+(x_tr, y_tr), (x_te, y_te) = keras.datasets.mnist.load_data()
+x_tr, x_te = x_tr / 255.0, x_te / 255.0
+
+model = keras.Sequential([
+    keras.Input(shape=(28, 28)), layers.Flatten(),
+    layers.Dense(128, activation="relu"), layers.Dropout(0.2),     # deep stack of layers
+    layers.Dense(64, activation="relu"),
+    layers.Dense(10, activation="softmax")])
+model.compile(optimizer="adam", loss="sparse_categorical_crossentropy", metrics=["accuracy"])
+model.fit(x_tr, y_tr, epochs=3, batch_size=128, validation_split=0.1)
+print("Test accuracy:", model.evaluate(x_te, y_te, verbose=0)[1])`,
+    d:{t:"flow",s:["Raw pixels","Layer 1: edges","Layer 2: shapes and parts","Layer 3: objects","Prediction"],cap:"Deep networks learn a hierarchy of features"},
+    a:["Image, speech and language systems","Self-driving perception","Medical imaging and drug discovery"],
+    alt:["<b>PyTorch</b>: research-friendly framework","<b>Fast.ai</b>: high-level training","<b>Foundation models</b>: reuse pretrained networks"] },
+
+  { unit:"NEW", title:"Representation Learning",
+    theory:["<b>Representation learning</b> lets a model discover useful features from raw data instead of relying on hand-made features.",
+            "Examples: <b>autoencoders</b> (compress and rebuild), <b>word embeddings</b> (word2vec), <b>CNN features</b> from images, <b>self-supervised</b> pre-training (predict masked words).",
+            "Good representations place similar items close together, are compact, and make later tasks (classification, search) easy with simple models.",
+            "Reuse via <b>transfer learning</b>: pretrain once, then fine-tune on a small labelled dataset."],
+    libs:["scikit-learn"],
+    params:[["n_components","Size of the learned representation"],["transform","Map raw data to features"],["explained_variance_ratio_","Information kept"]],
+    code:`from sklearn.datasets import load_digits
+from sklearn.decomposition import PCA
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.model_selection import cross_val_score
+
+X, y = load_digits(return_X_y=True)                                    # 64 raw pixel features
+raw = make_pipeline(StandardScaler(), LogisticRegression(max_iter=3000))
+rep = make_pipeline(StandardScaler(), PCA(n_components=15), LogisticRegression(max_iter=3000))
+print("Raw pixels (64 features)     :", cross_val_score(raw, X, y, cv=5).mean().round(3))
+print("Learned representation (15)  :", cross_val_score(rep, X, y, cv=5).mean().round(3), "-> about", round(64 / 15, 1), "times fewer features")
+# Deep version: replace PCA by an autoencoder bottleneck or a pretrained CNN's penultimate layer`,
+    d:{t:"flow",s:["Raw data","Learn a representation (encoder)","Compact features","Simple classifier on top","Similar accuracy with far fewer features"]},
+    a:["Word and sentence embeddings for search","Pretrained image features for small datasets","Anomaly detection with autoencoders"],
+    alt:["<b>Contrastive learning</b>: SimCLR, CLIP","<b>Variational autoencoders</b>: probabilistic codes","<b>Sentence-Transformers</b>: ready embeddings"] },
+
+  { unit:"NEW", title:"Case Study: Image Recognition",
+    theory:["<b>Problem</b>: assign a label to an image (digit, plant disease, traffic sign). <b>Data</b>: labelled images; resize and normalize pixels.",
+            "<b>Pipeline</b>: load images &rarr; preprocess and augment (flip, rotate, crop) &rarr; CNN or transfer-learning model &rarr; train &rarr; evaluate (accuracy, confusion matrix) &rarr; deploy.",
+            "Classical route: extract features (HOG, pixels) and use SVM; modern route: CNNs learn the features.",
+            "Check class balance, lighting/background bias and per-class errors before trusting the model."],
+    libs:["scikit-learn","tensorflow / keras"],
+    params:[["gamma, C","SVM settings for the quick demo"],["image_size","Resize target"],["augmentation","Flips, rotations to add variety"]],
+    code:`import numpy as np
+from sklearn.datasets import load_digits
+from sklearn.model_selection import train_test_split
+from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score, confusion_matrix
+
+X, y = load_digits(return_X_y=True)                        # 8x8 handwritten digit images
+X_tr, X_te, y_tr, y_te = train_test_split(X / 16.0, y, test_size=0.25, stratify=y, random_state=0)
+clf = SVC(kernel="rbf", gamma=0.02, C=10).fit(X_tr, y_tr)
+pred = clf.predict(X_te)
+print("Accuracy:", round(accuracy_score(y_te, pred), 3))
+cm = confusion_matrix(y_te, pred); np.fill_diagonal(cm, 0)               # keep only the mistakes
+true, wrong = np.unravel_index(cm.argmax(), cm.shape)
+print(f"Most common mistake: digit {true} predicted as {wrong} ({cm.max()} times)")
+# For real photos: use a CNN or transfer learning (see the CNN and Transfer Learning topics)`,
+    d:{t:"flow",s:["Images + labels","Resize, normalize, augment","CNN / transfer learning","Train + validate","Evaluate + deploy"]},
+    a:["Handwritten digit and form reading","Plant disease detection from leaf photos","Defect inspection in factories"],
+    alt:["<b>Transfer learning</b>: MobileNet, ResNet","<b>YOLO</b>: when objects need locating","<b>Vision Transformers</b>: modern alternative"] },
+
+  { unit:"NEW", title:"Case Study: Email Spam Filtering",
+    theory:["<b>Problem</b>: classify an email as spam or ham. <b>Data</b>: labelled emails; text must become numbers.",
+            "<b>Pipeline</b>: clean text &rarr; tokenize &rarr; <b>TF-IDF</b> or word counts &rarr; <b>Naive Bayes</b> / logistic regression / SVM &rarr; evaluate &rarr; retrain regularly because spammers change tactics.",
+            "<b>Precision</b> matters most (a false positive hides a real email); also track recall. Choose the threshold on the precision/recall trade-off.",
+            "Extra features: sender reputation, links, header patterns, message length."],
+    libs:["scikit-learn"],
+    params:[["ngram_range","Single words and word pairs"],["alpha","Naive Bayes smoothing"],["class_weight","Handle fewer spam messages"]],
+    code:`from sklearn.pipeline import make_pipeline
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.model_selection import cross_val_predict
+from sklearn.metrics import classification_report
+
+mails = ["win a free prize now", "claim your cash reward", "meeting at 10 am tomorrow", "project report attached",
+         "free offer click here", "lunch today?", "urgent: verify your account", "agenda for monday review",
+         "cheap loans approved instantly", "please review the draft", "you are a winner claim now", "notes from the class"]
+label = [1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0]                 # 1 = spam
+spam = make_pipeline(TfidfVectorizer(ngram_range=(1, 2)), MultinomialNB(alpha=0.5))
+pred = cross_val_predict(spam, mails, label, cv=4)               # toy data: use cross-validation, not one tiny split
+print(classification_report(label, pred, zero_division=0))
+spam.fit(mails, label)
+print("New mail ->", spam.predict(["free cash prize, click now"]), spam.predict_proba(["see you in the meeting"]).round(2))`,
+    d:{t:"flow",s:["Raw email","Clean + tokenize","TF-IDF vectors","Naive Bayes / logistic","Spam or ham"]},
+    a:["Gmail and Outlook spam folders","SMS and chat spam blocking","Phishing detection"],
+    alt:["<b>Logistic regression / linear SVM</b>: strong text baselines","<b>BERT</b>: contextual classification","<b>Rule + ML hybrids</b>: block lists plus models"] },
+
+  { unit:"NEW", title:"Case Study: Online Fraud Detection",
+    theory:["<b>Problem</b>: flag fraudulent transactions in real time. Fraud is rare (often under 1%), so data is highly <b>imbalanced</b>.",
+            "<b>Features</b>: amount, time, location, device, merchant, and <b>velocity</b> features (transactions in the last hour).",
+            "<b>Models</b>: logistic regression, random forest, gradient boosting, plus anomaly detection (Isolation Forest, autoencoders) for new fraud patterns.",
+            "<b>Evaluation</b>: precision-recall, PR-AUC and recall at a fixed review budget, not accuracy. Pick the threshold by cost: a missed fraud costs far more than a manual review."],
+    libs:["scikit-learn","numpy"],
+    params:[["class_weight","'balanced' for rare fraud"],["threshold","Cut-off on fraud probability"],["average_precision_score","PR-AUC"],["contamination","Expected fraud share (Isolation Forest)"]],
+    code:`import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import average_precision_score, precision_score, recall_score
+
+X, y = make_classification(n_samples=30000, n_features=12, weights=[0.99, 0.01], flip_y=0, random_state=0)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, stratify=y, random_state=0)
+rf = RandomForestClassifier(n_estimators=200, class_weight="balanced", random_state=0).fit(X_tr, y_tr)
+p = rf.predict_proba(X_te)[:, 1]
+print("PR-AUC:", round(average_precision_score(y_te, p), 3), "| fraud rate:", y_te.mean().round(4))
+
+COST_REVIEW, COST_MISSED = 50, 5000                          # business costs (rupees)
+for th in [0.2, 0.4, 0.6]:
+    pred = p >= th; fp = int((pred & (y_te == 0)).sum()); fn = int((~pred & (y_te == 1)).sum())
+    print(f"threshold {th}: precision {precision_score(y_te, pred):.2f} recall {recall_score(y_te, pred):.2f} cost {fp*COST_REVIEW + fn*COST_MISSED}")`,
+    d:{t:"flow",s:["Transaction arrives","Build features (amount, velocity, device)","Model fraud probability","Threshold by cost","Approve, review or block"]},
+    a:["Card and UPI payment fraud screening","Insurance claim fraud","Fake account and bot detection"],
+    alt:["<b>Isolation Forest / autoencoders</b>: unknown fraud","<b>Graph models</b>: fraud rings","<b>SMOTE + XGBoost</b>: popular imbalanced pipeline"] }
   ];
 
   // ======= NEW SYLLABUS STRUCTURE =======
@@ -3438,6 +3591,29 @@ dendrogram(Z, labels=["a", "b", "c", "d", "e"]); plt.title("Dendrogram (average 
     "Clustering & Its Types": [["Which method needs no number of clusters in advance?", "DBSCAN", "K-Means", "k-Medoids", "Gaussian mixture with fixed K", "DBSCAN finds clusters from density."], ["Gaussian mixture models give:", "Soft (probabilistic) membership", "Only hard labels", "No clusters", "Supervised labels", "Each point has a probability per cluster."]],
     "k-Medoids Clustering": [["A medoid is:", "An actual data point in the cluster", "The mean of the cluster", "A random point", "The farthest point", "It has the smallest total distance to the others."], ["k-Medoids is more robust to outliers than K-Means because:", "It minimizes absolute distances (median-like)", "It uses more clusters", "It ignores distances", "It is faster", "Outliers pull a mean but barely move a median."]],
     "Hierarchical Clustering": [["The tree that shows the merge order is a:", "Dendrogram", "Decision tree", "Heat map", "ROC curve", "Heights show merge distances."], ["Single linkage uses the distance between:", "The closest pair of points", "The farthest pair", "The cluster means", "All pairs averaged", "d(A, B) = min over pairs."]]
+  });
+
+
+  /* ---------- Unit V extras: formulas, derivations, algorithms, quizzes, demos ---------- */
+  $.extend(MATHX, {"Artificial Neuron & Activation Functions": {"f": [{"n": "Neuron", "t": "z=\\sum_i w_ix_i+b,\\qquad a=f(z)", "w": ""}, {"n": "Sigmoid and derivative", "t": "\\sigma(z)=\\frac1{1+e^{-z}},\\quad\\sigma'(z)=\\sigma(z)\\big(1-\\sigma(z)\\big)", "w": "maximum slope 0.25 at z = 0"}, {"n": "Tanh", "t": "\\tanh z=\\frac{e^z-e^{-z}}{e^z+e^{-z}},\\quad\\tanh'z=1-\\tanh^2z", "w": ""}, {"n": "ReLU and Leaky ReLU", "t": "\\max(0,z),\\qquad \\max(\\alpha z,z)\\ \\ (\\alpha=0.01)", "w": ""}, {"n": "Softmax", "t": "\\operatorname{softmax}(z)_k=\\frac{e^{z_k}}{\\sum_je^{z_j}}", "w": "outputs sum to 1"}], "q": "Inputs $x=(0.5,0.8)$, weights $w=(0.4,0.6)$, bias $b=-0.3$. Compute the neuron output with sigmoid, tanh and ReLU, then the softmax of $(2,1,0.1)$.", "s": ["$z=0.4\\times0.5+0.6\\times0.8-0.3=0.38$.", "Sigmoid $=0.5939$; tanh $=0.3627$; ReLU $=0.38$.", "Derivative: $\\sigma'(z)=0.2412$ (it never exceeds 0.25).", "Softmax: $e^2=7.389$, $e^1=2.718$, $e^{0.1}=1.105$, sum $=11.212$, so $(0.659,\\,0.242,\\,0.099)$."], "r": "The same weighted sum 0.38 gives 0.59 (sigmoid), 0.36 (tanh) or 0.38 (ReLU); softmax turns raw scores into probabilities that add to 1."}, "Introduction to Deep Learning": {"f": [{"n": "Layer output", "t": "a^{(l)}=f\\big(W^{(l)}a^{(l-1)}+b^{(l)}\\big)", "w": ""}, {"n": "Parameters of a dense layer", "t": "(n_{in}+1)\\times n_{out}", "w": ""}, {"n": "Gradient through L sigmoid layers", "t": "\\left|\\prod_{l=1}^{L}\\sigma'(z_l)\\right|\\le 0.25^{L}", "w": "vanishing gradient"}, {"n": "Cross-entropy with softmax", "t": "L=-\\sum_ky_k\\ln\\hat y_k,\\quad\\frac{\\partial L}{\\partial z_k}=\\hat y_k-y_k", "w": ""}], "q": "A network $784\\to128\\to64\\to10$ is trained on MNIST digits. Count the parameters and compare gradient sizes for sigmoid and ReLU after 10 layers.", "s": ["Layer 1: $(784+1)\\times128=100{,}480$; layer 2: $(128+1)\\times64=8{,}256$; layer 3: $(64+1)\\times10=650$.", "Total $=109{,}386$ parameters.", "Sigmoid: gradient factor $\\le0.25^{10}\\approx9.54e-07$ after 10 layers, so early layers barely learn.", "ReLU: the derivative is 1 for active units, so the factor stays near 1; this is why ReLU is the default in deep networks.", "Softmax output with cross-entropy has the simple gradient $\\hat y-y$, e.g. $\\hat y=(0.7,0.2,0.1)$, $y=(1,0,0)$ gives $(-0.3,\\,0.2,\\,0.1)$."], "r": "This small network already has 109{,}386 weights to learn; deeper sigmoid networks suffer vanishing gradients{,} which ReLU{,} batch normalization and residual connections reduce."}, "Representation Learning": {"f": [{"n": "Encoder and decoder", "t": "z=f_{enc}(x),\\qquad\\hat x=f_{dec}(z)", "w": ""}, {"n": "Reconstruction loss", "t": "L=\\frac1n\\sum_i\\lVert x_i-\\hat x_i\\rVert^2", "w": ""}, {"n": "Compression ratio", "t": "\\frac{\\dim(x)}{\\dim(z)}", "w": ""}, {"n": "PCA as a linear encoder", "t": "z=W^{T}(x-\\mu),\\quad\\text{variance kept}=\\frac{\\sum_{i\\le k}\\lambda_i}{\\sum_i\\lambda_i}", "w": ""}], "q": "Digits have 64 pixel features. A PCA encoder keeps 15 components. An autoencoder rebuilds $x=(1,0,1)$ as $\\hat x=(0.9,0.1,0.8)$.", "s": ["Compression ratio $=64/15=4.27$.", "On the digits data the 15 components keep $83.5\\%$ of the variance.", "Reconstruction error: $(0.1)^2+(0.1)^2+(0.2)^2=0.06$, so MSE $=0.06/3=0.02$.", "A classifier on the 15 learned features scored 0.89 versus 0.92 on all 64 raw pixels (from the code example)."], "r": "The learned representation is 4.3 times smaller and keeps 84% of the variance, while accuracy drops only about 3 points."}, "Case Study: Image Recognition": {"f": [{"n": "Input size", "t": "H\\times W\\times C", "w": ""}, {"n": "Conv layer parameters", "t": "(F\\cdot F\\cdot C_{in}+1)\\,C_{out}", "w": ""}, {"n": "Augmentation", "t": "N_{train}=N\\times(1+a)", "w": "a = extra augmented copies per image"}, {"n": "Accuracy and macro-F1", "t": "\\text{Acc}=\\frac{\\text{correct}}{n},\\quad F_1^{macro}=\\frac1K\\sum_kF_{1,k}", "w": ""}], "q": "Photos are resized to $224\\times224\\times3$. The first CNN layer has 16 filters of $3\\times3$. A dataset has 1000 images and we create 5 augmented copies of each. A 10-class model gets 970 of 1000 test images right.", "s": ["Input values per image $=224\\times224\\times3=150{,}528$.", "First layer parameters $=(3\\cdot3\\cdot3+1)\\times16=448$ (shared across all positions).", "Training set after augmentation $=1000\\times(1+5)=6000$ images.", "Test accuracy $=970/1000=0.97$."], "r": "A small convolution layer needs only 448 weights for a 150,528-value image, and augmentation grows 1000 photos to 6000 training examples."}, "Case Study: Email Spam Filtering": {"f": [{"n": "TF-IDF weight", "t": "w_{t,d}=tf(t,d)\\cdot\\ln\\frac{N}{df(t)}", "w": ""}, {"n": "Naive Bayes log-odds", "t": "\\ln\\frac{P(\\text{spam}\\mid d)}{P(\\text{ham}\\mid d)}=\\ln\\frac{P(\\text{spam})}{P(\\text{ham})}+\\sum_t\\ln\\frac{P(t\\mid\\text{spam})}{P(t\\mid\\text{ham})}", "w": ""}, {"n": "Probability from log-odds", "t": "P=\\frac1{1+e^{-\\text{log-odds}}}", "w": ""}, {"n": "Precision and recall", "t": "P=\\frac{TP}{TP+FP},\\quad R=\\frac{TP}{TP+FN}", "w": ""}], "q": "$P(\\text{spam})=0.4$. $P(\\text{free}\\mid\\text{spam})=0.5$, $P(\\text{free}\\mid\\text{ham})=0.05$, $P(\\text{win}\\mid\\text{spam})=0.3$, $P(\\text{win}\\mid\\text{ham})=0.02$. A mail contains both words. On 1000 test mails: $TP=90$, $FP=2$, $FN=10$, $TN=898$.", "s": ["Log-odds $=\\ln(0.4/0.6)+\\ln10+\\ln15=-0.405+2.303+2.708=4.605$.", "$P(\\text{spam})=1/(1+e^{-4.605})=0.99$.", "Precision $=90/92=0.978$; recall $=90/100=0.9$; accuracy $=988/1000=0.988$.", "$F_1=2\\times0.978\\times0.9/(0.978+0.9)=0.938$."], "r": "The mail is spam with probability 99%. Precision 97.8% means only 2 genuine mails were blocked, but recall 90% lets 10 spam mails through, so the threshold can be tuned."}, "Case Study: Online Fraud Detection": {"f": [{"n": "Flag when expected loss is lower", "t": "p\\,C_{FN}>(1-p)\\,C_{FP}", "w": ""}, {"n": "Cost-optimal threshold", "t": "t^*=\\frac{C_{FP}}{C_{FP}+C_{FN}}", "w": ""}, {"n": "Precision under a low base rate", "t": "\\text{precision}=\\frac{R\\cdot\\pi}{R\\cdot\\pi+\\mathrm{FPR}(1-\\pi)}", "w": "π = fraud rate, R = recall"}, {"n": "Total cost", "t": "C=FP\\cdot C_{FP}+FN\\cdot C_{FN}", "w": ""}], "q": "A manual review costs $C_{FP}=50$ and a missed fraud costs $C_{FN}=5000$ (rupees). Fraud occurs in 1% of transactions; the model has recall 0.8 and false-positive rate 0.02.", "s": ["Optimal threshold $t^*=50/(50+5000)=0.0099$.", "A transaction with $p=0.02$: not flagging costs $0.02\\times5000=100$; flagging costs $0.98\\times50=49$, so flag it.", "Precision $=(0.8\\times0.01)/(0.8\\times0.01+0.02\\times0.99)=0.008/0.0278=0.288$.", "So only about 29% of the flagged transactions are fraud, even though recall is 80% and the false-positive rate is just 2%."], "r": "Because missing fraud is 100 times costlier than a review, the best threshold is only 0.99%; with such a low base rate, precision stays near 29%, so monitor review workload too."}});
+  $.extend(DERIV, {
+    "Artificial Neuron & Activation Functions": [["Write the sigmoid as a power", "\\sigma(z)=\\big(1+e^{-z}\\big)^{-1}"], ["Differentiate with the chain rule", "\\sigma'(z)=-\\big(1+e^{-z}\\big)^{-2}\\cdot(-e^{-z})=\\frac{e^{-z}}{(1+e^{-z})^2}"], ["Split into two factors", "\\sigma'(z)=\\frac1{1+e^{-z}}\\cdot\\frac{e^{-z}}{1+e^{-z}}=\\sigma(z)\\big(1-\\sigma(z)\\big)"], ["The maximum of σ(1 − σ) is at σ = 0.5", "\\max\\sigma'=0.5\\times0.5=0.25"]],
+    "Introduction to Deep Learning": [["The gradient of the loss with respect to an early layer multiplies the local derivatives of every later layer", "\\frac{\\partial L}{\\partial a^{(1)}}=\\frac{\\partial L}{\\partial a^{(L)}}\\prod_{l=2}^{L}f'(z_l)\\,W^{(l)}"], ["For sigmoid each f' is at most 0.25", "\\Big|\\prod_l f'(z_l)\\Big|\\le0.25^{L-1}"], ["So the gradient shrinks exponentially with depth", "0.25^{10}\\approx9.5\\times10^{-7}"], ["ReLU has f' = 1 for positive inputs, so the product does not shrink", "f'(z)=1\\ \\text{for}\\ z>0"]],
+    "Case Study: Online Fraud Detection": [["Expected loss if we do not flag a transaction with fraud probability p", "E_{\\text{pass}}=p\\,C_{FN}"], ["Expected loss if we flag it (a genuine one costs a review)", "E_{\\text{flag}}=(1-p)\\,C_{FP}"], ["Flag when flagging is cheaper", "(1-p)C_{FP}<p\\,C_{FN}"], ["Solve for p: the cost-optimal threshold", "p>\\frac{C_{FP}}{C_{FP}+C_{FN}}=t^*"]]
+  });
+  $.extend(ALGO, {
+    "Case Study: Image Recognition": ["collect labelled images; check class balance", "resize to a fixed size and normalize pixels to 0-1", "split into train / validation / test (stratified)", "augment the training images (flip, rotate, crop)", "train a CNN, or fine-tune a pretrained model (freeze base, train new head)", "evaluate with accuracy, confusion matrix and per-class F1", "inspect mistakes, fix data or model, then deploy"],
+    "Case Study: Email Spam Filtering": ["collect labelled emails (spam / ham)", "clean text: lowercase, remove markup, tokenize", "convert to TF-IDF features (words and word pairs)", "train Naive Bayes or logistic regression", "evaluate precision and recall on held-out mail; set the threshold", "deploy, collect user feedback, retrain regularly"],
+    "Case Study: Online Fraud Detection": ["build features per transaction (amount, time, device, location, velocity counts)", "split by time (train on the past, test on the future)", "train a model with class weights for the rare fraud class", "choose the threshold from review and fraud costs: t = C_FP / (C_FP + C_FN)", "score each new transaction in real time: approve, review or block", "monitor drift and retrain as fraud patterns change"]
+  });
+  $.extend(VIZMAP, { "Artificial Neuron & Activation Functions": "sig", "Case Study: Online Fraud Detection": "roc", "Case Study: Email Spam Filtering": "roc" });
+  $.extend(QUIZ, {
+    "Artificial Neuron & Activation Functions": [["Why do networks need non-linear activations?", "Without them many layers collapse into one linear model", "To make training slower", "To reduce the data", "To avoid weights", "Linear layers composed are still linear."], ["The softmax output layer gives:", "Class probabilities that sum to 1", "Any real numbers", "Only 0 or 1", "A distance", "It normalizes scores with exponentials."]],
+    "Introduction to Deep Learning": [["The vanishing-gradient problem is worst with:", "Many layers of sigmoid or tanh", "ReLU layers", "A single layer", "Linear regression", "Derivatives below 1 multiply and shrink."], ["Which network family is best known for image data?", "Convolutional neural networks", "Plain k-means", "Naive Bayes", "Linear regression", "CNNs share filters across positions."]],
+    "Representation Learning": [["Representation learning means:", "Learning useful features from raw data automatically", "Hand-writing all the features", "Removing the labels", "Storing the dataset", "The model discovers the features itself."], ["An autoencoder is trained to:", "Reconstruct its input from a compact code", "Predict labels only", "Cluster points", "Sort data", "The bottleneck forces a compact representation."]],
+    "Case Study: Image Recognition": [["Data augmentation helps image models by:", "Creating varied training examples", "Reducing image size to 1 pixel", "Removing labels", "Increasing the test set", "Flips and rotations teach invariance."], ["Transfer learning for photos usually:", "Reuses a pretrained network and trains a new classifier head", "Trains from random weights always", "Ignores pretrained weights", "Needs no data", "It saves data and time."]],
+    "Case Study: Email Spam Filtering": [["In spam filtering a false positive means:", "A genuine email is marked as spam", "Spam reaches the inbox", "Spam is deleted correctly", "The model is not trained", "That is the costly mistake users notice most."], ["TF-IDF gives a high weight to words that are:", "Frequent in the email but rare across all emails", "Frequent everywhere", "Absent from the email", "Always numbers", "That is term frequency times inverse document frequency."]],
+    "Case Study: Online Fraud Detection": [["Why is accuracy a poor metric for fraud?", "Fraud is rare, so predicting 'genuine' always scores high", "Fraud is common", "Accuracy cannot be computed", "It needs labels", "A 1% fraud rate gives 99% accuracy to a useless model."], ["The best flagging threshold depends mainly on:", "The costs of missed fraud and false alarms", "The number of features", "The colour of the UI", "The training time", "t = C_FP / (C_FP + C_FN)."]]
   });
 
   /* ---------- RENDER ---------- */
